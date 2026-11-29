@@ -178,13 +178,13 @@
     document.querySelectorAll('.page').forEach(node => node.classList.toggle('active', node.id === `page-${page}`));
     document.querySelectorAll('[data-page]').forEach(node => node.classList.toggle('active', node.dataset.page === page));
     const title = ({ overview:'總覽', holdings:'持股管理', rebalance:'再平衡', history:'歷史紀錄', settings:'系統設定' })[page];
-    const eye = ({ overview:'PORTFOLIO OVERVIEW', holdings:'POSITIONS & HOLDINGS', rebalance:'PORTFOLIO REBALANCING', history:'DAILY SNAPSHOTS', settings:'PREFERENCES & DATA' })[page];
+    const eye = ({ overview:'持倉、曝險與市場觀察', holdings:'管理持股與成本', rebalance:'確認配置與目標 Beta 的差距', history:'回顧資產與曝險快照', settings:'管理資金、持股與行情連線' })[page];
     $('pageTitle').textContent = title; $('pageEyebrow').textContent = eye;
     if (page === 'holdings') renderHoldings();
     if (page === 'rebalance') renderRebalance();
     if (page === 'history') renderHistory();
     if (page === 'settings') renderSettings();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth' });
   }
   function openModal(id) { $(id).classList.add('open'); $(id).setAttribute('aria-hidden', 'false'); }
   function closeModal(id) { $(id).classList.remove('open'); $(id).setAttribute('aria-hidden', 'true'); }
@@ -197,11 +197,11 @@
     $('betaGapBadge').textContent = `${gap >= 0 ? '+' : ''}${gap.toFixed(2)} (${relativeGap})`;
     $('betaToleranceText').textContent = `± ${tol}%`;
     const low = t * (1 - tol / 100), high = t * (1 + tol / 100);
-    let status = '尚未建立持股資料', gapColor = '#8290a0';
+    let status = '尚未建立持股資料', gapColor = 'var(--muted)';
     if (p.total > 0) {
-      if (p.beta > high) { status = '曝險高於目標區間，建議降低槓桿或增加現金'; gapColor = '#cf6868'; }
-      else if (p.beta < low) { status = '曝險低於目標區間，請檢查是否需要增加風險資產'; gapColor = '#d28b31'; }
-      else { status = '目前 Beta 位於目標容許範圍內'; gapColor = '#14966d'; }
+      if (p.beta > high) { status = '曝險高於目標區間，建議降低槓桿或增加現金'; gapColor = 'var(--accent)'; }
+      else if (p.beta < low) { status = '曝險低於目標區間，請檢查是否需要增加風險資產'; gapColor = 'var(--gold)'; }
+      else { status = '目前 Beta 位於目標容許範圍內'; gapColor = 'var(--green)'; }
     }
     $('betaGapBadge').style.color = gapColor; $('betaStatusText').textContent = status;
     const needsSetup=!state.holdings.some(h=>h.symbol&&Number(h.quantity)>0);
@@ -250,7 +250,8 @@
     const total = p.total || 1;
     const leverPct = p.lever / total * 100, corePct = p.core / total * 100, cashPct = p.cash / total * 100;
     const investedPct = (p.lever + p.core) / total * 100;
-    $('allocationDonut').style.background = `conic-gradient(#6781ed 0 ${leverPct}%, #3dbb98 ${leverPct}% ${leverPct + corePct}%, #c5cfdb ${leverPct + corePct}% 100%)`;
+    $('allocationDonut').style.background = `linear-gradient(90deg,var(--lever-color) 0 ${leverPct}%,var(--core-color) ${leverPct}% ${leverPct + corePct}%,var(--cash-color) ${leverPct + corePct}% 100%)`;
+    $('allocationDonut').setAttribute('aria-label',`資產配置：槓桿 ${pct(leverPct)}、原形 ${pct(corePct)}、現金與類現金 ${pct(cashPct)}`);
     $('allocationCenter').textContent = pct(investedPct);
     $('leverPct').textContent = `${pct(leverPct)} · 目標 ${pct(state.settings.target.lever)}`;
     $('corePct').textContent = `${pct(corePct)} · 目標 ${pct(state.settings.target.core)}`;
