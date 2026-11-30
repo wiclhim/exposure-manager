@@ -1,17 +1,17 @@
 /* Existing application behavior lives in the legacy layer; this layer owns the
    approved mist white, wine red and muted gold visual system. */
-@import url('/install.css') layer(legacy);
-@import url('/styles.css') layer(legacy);
-@import url('/settings.css') layer(legacy);
-@import url('/rebalance.css') layer(legacy);
-@import url('/beta-card.css') layer(legacy);
-@import url('/rebalance-display.css') layer(legacy);
-@import url('/rebalance-display-final.css') layer(legacy);
-@import url('/page-colors.css') layer(legacy);
-@import url('/index-signals.css') layer(legacy);
-@import url('/overheat.css') layer(legacy);
-@import url('/margin.css') layer(legacy);
-@import url('/mobile-layout.css') layer(legacy);
+@import url('/install.css?v=b1cbb2d13ce5a25c0fa4') layer(legacy);
+@import url('/styles.css?v=b1cbb2d13ce5a25c0fa4') layer(legacy);
+@import url('/settings.css?v=b1cbb2d13ce5a25c0fa4') layer(legacy);
+@import url('/rebalance.css?v=b1cbb2d13ce5a25c0fa4') layer(legacy);
+@import url('/beta-card.css?v=b1cbb2d13ce5a25c0fa4') layer(legacy);
+@import url('/rebalance-display.css?v=b1cbb2d13ce5a25c0fa4') layer(legacy);
+@import url('/rebalance-display-final.css?v=b1cbb2d13ce5a25c0fa4') layer(legacy);
+@import url('/page-colors.css?v=b1cbb2d13ce5a25c0fa4') layer(legacy);
+@import url('/index-signals.css?v=b1cbb2d13ce5a25c0fa4') layer(legacy);
+@import url('/overheat.css?v=b1cbb2d13ce5a25c0fa4') layer(legacy);
+@import url('/margin.css?v=b1cbb2d13ce5a25c0fa4') layer(legacy);
+@import url('/mobile-layout.css?v=b1cbb2d13ce5a25c0fa4') layer(legacy);
 
 :root {
   --paper:#f3f5f6; --white:#fff; --ink:#25313a; --muted:#64717b;
