@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8').replace('  init();','globalThis.api={set:s=>state=s,get:()=>state,preview:cashAdjustmentPreview,apply:applyCashAdjustment,portfolio:getPortfolio};');
-const context={localStorage:{getItem:()=>null},window:{},document:{}};vm.createContext(context);vm.runInContext(source,context);const api=context.api;
+const context={localStorage:{getItem:()=>null},window:{},document:{},MarketQuotes:require('../market-quotes')};vm.createContext(context);vm.runInContext(source,context);const api=context.api;
 const fixture=()=>({cash:1000,cashUsd:100,usdTwd:32,quoteCache:{},cashReason:'cost',holdings:[{symbol:'L',category:'lever',beta:2,quantity:100,manualPrice:200}],settings:{}});
 api.set(fixture());let before=api.portfolio(),snapshot=JSON.stringify(api.get());let p=api.preview('TWD','-100');assert.equal(p.after,900);assert.equal(p.assetChangeTwd,-100);assert.equal(JSON.stringify(api.get()),snapshot,'preview never books a fee');
 api.apply('TWD','-100');assert.equal(api.get().cash,900);assert.equal(api.get().cashUsd,100);assert.equal(api.portfolio().total,before.total-100);assert.ok(api.portfolio().beta>before.beta,'fee reduces denominator without changing positions');assert.equal(api.get().cashChanges.length,1);assert.equal(api.get().cashChanges[0].reason,'cost');assert.equal(api.get().cashChanges[0].delta,-100);

@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8').replace('  init();',`globalThis.testApi={set(s,ui){state=s;Object.assign(rebalanceUi,{beta:null,mode:'normal',precision:1,excluded:new Set(),from:'',to:''},ui)},preview:rebalancePreview,apply:applyRebalancePlan,undo:undoRebalancePlan,get:()=>state};`);
-const context={localStorage:{getItem:()=>null,setItem:()=>{}},window:{},document:{},console};vm.createContext(context);vm.runInContext(source,context);const api=context.testApi;
+const context={localStorage:{getItem:()=>null,setItem:()=>{}},window:{},document:{},console,MarketQuotes:require('../market-quotes')};vm.createContext(context);vm.runInContext(source,context);const api=context.testApi;
 const holding=(id,beta,quantity,price,category='lever')=>({id,symbol:id,name:id,beta,quantity,manualPrice:price,category});
 const fixture=()=>({holdings:[holding('L1',2,100,100),holding('L2',2,100,100)],cash:20000,cashUsd:0,usdTwd:32,quoteCache:{},settings:{targetBeta:1.5,tolerance:10,allocationMode:'beta',coreTarget:0,target:{lever:75,core:0,cash:25}}});
 function plan(state=fixture(),ui={}){api.set(state,ui);const before=JSON.stringify(state),result=api.preview();assert.equal(JSON.stringify(state),before,'preview must not mutate saved data');assert.ok(result.cash>=0);assert.equal(result.total,result.p.total,'value must be conserved');for(const row of result.rows)assert.ok(row.before+row.delta>=0);return result;}

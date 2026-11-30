@@ -24,7 +24,13 @@ assert.equal(quotes.referenceBatch([],['0050'],[reference],[cachedHolding])[0].p
 assert.equal(quotes.referenceBatch([],['0050'],[{...reference,date:'2026-11-23'}],[cachedHolding]).length,0,'never pair a new contract reference with an older trade');
 assert.equal(quotes.referenceBatch([],['0050'],[reference],[]).length,0,'a reference without a trade must not invent a current price');
 assert.equal(quotes.referenceBatch([{...cachedHolding,price:120}],['0050'],[reference],[cachedHolding])[0].price,120,'new broker prices retain priority over browser cache');
-for(const patch of [{price:0},{price:NaN},{date:'2026-11-19'},{quoteTime:dayTime+1},{quoteTime:null}]){
+assert.equal(quotes.dailyMove({...dailyQuote,quoteTime:dayTime+2000},dayTime).change,10,'allow small differences between a phone and broker clock');
+assert.equal(quotes.dailyMove({...dailyQuote,quoteTime:dayTime+300000},dayTime).change,10);
+assert.equal(quotes.referenceBatch([{...cachedHolding,previousClose:99}],['0050'],[reference])[0].previousClose,99,'do not overwrite the valid reference supplied with a trade');
+assert.equal(quotes.referenceBatch([{...cachedHolding,price:120,quoteTime:dayTime+1000}],['0050'],[],[{...cachedHolding,previousClose:100}])[0].previousClose,100,'preserve a same-session reference when a later tick omits it');
+assert.equal(quotes.referenceBatch([{...cachedHolding,price:120}],['0050'],[],[{...cachedHolding,previousClose:100,date:'2026-11-19',quoteTime:dayTime-86400000}])[0].previousClose,undefined,'never borrow a different session reference');
+assert.equal(quotes.referenceBatch([{...cachedHolding,date:'1999-01-01'}],['0050'],[]).length,1,'an invalid quote date must not crash quote processing');
+for(const patch of [{price:0},{price:NaN},{date:'2026-11-19'},{quoteTime:dayTime+300001},{quoteTime:null}]){
   assert.equal(quotes.dailyMove({...dailyQuote,...patch},dayTime),null,'invalid or future quotes cannot drive daily P/L');
 }
 assert.equal(quotes.timestamp(1793683800000000), 1793683800000);

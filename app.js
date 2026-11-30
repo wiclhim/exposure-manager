@@ -103,8 +103,11 @@
   function categoryName(category) { return ({ lever: '槓桿', core: '原形', cash: '現金＋類現金' })[category] || '原形'; }
   function categoryClass(category) { return ['lever','core','cash'].includes(category) ? category : 'core'; }
   function manualPrice(h) { return Number(h.manualPrice ?? h.price ?? 0); }
+  function quoteOf(h,now=Date.now()) {
+    return MarketQuotes.latestQuote([h.quote,state.quoteCache[h.symbol]],now);
+  }
   function priceOf(h) {
-    const quote = h.quote || state.quoteCache[h.symbol];
+    const quote = quoteOf(h);
     return Number(quote?.price || manualPrice(h) || 0);
   }
   function marketValue(h) { return Math.max(0, Number(h.quantity || 0)) * priceOf(h); }
@@ -137,20 +140,32 @@
       total: positions.length
     };
   }
-  function portfolioDailyPnl() {
+  function portfolioDailyPnl(now=Date.now()) {
     const positions=state.holdings.filter(holding=>holding.symbol&&Number(holding.quantity)>0);
-    const moves=positions.map(holding=>({holding,move:MarketQuotes.dailyMove(holding.quote||state.quoteCache[holding.symbol])}));
-    const marketMoves=[state.quoteCache[state.settings?.benchmark||'0050'],state.quoteCache[MarketQuotes.INDEX]].map(quote=>MarketQuotes.dailyMove(quote));
+    const moves=positions.map(holding=>{const quote=quoteOf(holding,now);return {holding,quote,move:MarketQuotes.dailyMove(quote,now)};});
+    const marketMoves=[state.quoteCache[state.settings?.benchmark||'0050'],state.quoteCache[MarketQuotes.INDEX]].map(quote=>MarketQuotes.dailyMove(quote,now));
     const date=[...moves.map(({move})=>move),...marketMoves].filter(Boolean).map(move=>move.date).sort().at(-1)||null;
     let amount=0,previousValue=0,count=0;
-    for(const {holding,move} of moves){
+    const rows=moves.map(({holding,quote,move})=>{
       const quantity=Number(holding.quantity);
-      if(!move||move.date!==date||move.change==null||!Number.isFinite(quantity))continue;
-      amount+=move.change*quantity;
-      previousValue+=move.previousClose*quantity;
-      count++;
-    }
-    return {amount:count?amount:null,percent:previousValue>0?amount/previousValue*100:null,count,total:positions.length,date};
+      const reason=!quote?'尚無報價':!move?'報價時間或價格異常':move.date!==date?'等待當日報價':move.change==null?'缺少昨收參考價':!Number.isFinite(quantity)?'股數異常':null;
+      const holdingAmount=reason?null:move.change*quantity;
+      if(!reason){amount+=holdingAmount;previousValue+=move.previousClose*quantity;count++;}
+      return {symbol:holding.symbol,quantity,price:quote?.price??null,previousClose:move?.previousClose??null,quoteTime:quote?.quoteTime||quote?.lastUpdated,amount:holdingAmount,reason};
+    });
+    return {amount:count?amount:null,percent:previousValue>0?amount/previousValue*100:null,count,total:positions.length,date,rows};
+  }
+  function renderDailyPnl(daily=portfolioDailyPnl()) {
+    const partial=daily.count<daily.total;
+    $('totalDayPnlLabel').textContent=partial&&daily.count>0?'當日損益（部分）':'當日損益';
+    $('totalDayPnl').classList.toggle('holding-profit',daily.amount>0);
+    $('totalDayPnl').classList.toggle('holding-loss',daily.amount<0);
+    $('totalDayPnlAmount').textContent=daily.amount==null?'—':`${daily.amount>0?'+':daily.amount<0?'-':''}${money(Math.abs(daily.amount))}`;
+    $('totalDayPnlPercent').textContent=daily.percent==null?'—':`${daily.percent>0?'+':''}${daily.percent.toFixed(2)}%`;
+    const dailyDate=daily.date?daily.date.slice(5).replace('-','/')+' 報價 · ':'';
+    $('totalDayPnlCoverage').textContent=daily.total===0?'新增持股後可查看當日損益。':daily.count===0?dailyDate+'等待報價與昨收參考價。':dailyDate+(partial?`僅計入 ${daily.count} / ${daily.total} 檔，請展開明細查看缺漏。`:`已計入 ${daily.count} 檔持股。`);
+    $('dailyPnlDetails').hidden=daily.total===0;
+    $('dailyPnlRows').innerHTML=daily.rows.map(row=>`<tr><th scope="row">${escapeHtml(row.symbol)}</th><td class="right">${number(row.quantity)}</td><td class="right">${row.previousClose==null?'—':number(row.previousClose)}</td><td class="right">${row.price==null?'—':number(row.price)}</td><td class="right ${row.amount>0?'daily-profit':row.amount<0?'daily-loss':''}">${row.amount==null?'—':`${row.amount>0?'+':row.amount<0?'-':''}${money(Math.abs(row.amount))}`}</td><td>${escapeHtml(row.reason||'已計入')}<small>${escapeHtml(row.quoteTime?fmtTime(row.quoteTime):'尚無報價時間')}</small></td></tr>`).join('');
   }
   function costAfterBuy(holding, quantity, price) {
     const before = Math.max(0, Number(holding.quantity || 0)), cost = costOf(holding);
@@ -238,13 +253,7 @@
     }else{
       $('totalPnlCoverage').textContent=`已計入 ${pnl.count} 檔持股，報酬率按持股總成本計算。`;
     }
-    const daily=portfolioDailyPnl();
-    $('totalDayPnl').classList.toggle('holding-profit',daily.amount>0);
-    $('totalDayPnl').classList.toggle('holding-loss',daily.amount<0);
-    $('totalDayPnlAmount').textContent=daily.amount==null?'—':`${daily.amount>0?'+':daily.amount<0?'-':''}${money(Math.abs(daily.amount))}`;
-    $('totalDayPnlPercent').textContent=daily.percent==null?'—':`${daily.percent>0?'+':''}${daily.percent.toFixed(2)}%`;
-    const dailyDate=daily.date?daily.date.slice(5).replace('-','/')+' 報價 · ':'';
-    $('totalDayPnlCoverage').textContent=daily.total===0?'新增持股後可查看當日損益。':daily.count===0?dailyDate+'等待報價與昨收參考價。':dailyDate+(daily.count<daily.total?`僅計入 ${daily.count} / ${daily.total} 檔。`:`已計入 ${daily.count} 檔持股。`);
+    renderDailyPnl();
     $('leverValue').textContent = money(p.lever); $('coreValue').textContent = money(p.core); $('cashValue').textContent = money(p.cash);
     $('holdingCount').textContent = `${state.holdings.length} 個標的`;
     const total = p.total || 1;
@@ -347,7 +356,7 @@
     const body = $('holdingsBody');
     if (!rows.length) { body.innerHTML = `<tr><td colspan="9" class="empty-cell">${state.holdings.length ? '找不到符合的標的。' : '尚未建立持倉，請按右上角新增持股。'}</td></tr>`; return; }
     body.innerHTML = rows.map(h => {
-      const q = h.quote || state.quoteCache[h.symbol];
+      const q = quoteOf(h);
       const qError = state.quoteCache[h.symbol]?.error;
       const qText = qError ? (q ? '更新失敗，沿用上次價' : '報價失敗') : q ? (isTaiwanMarketOpen() ? '盤中最後成交' : '盤後最後成交') : '等待永豐報價';
       const qClass = q && !qError ? 'live' : '';
@@ -823,7 +832,7 @@
     $('assetSymbol').value=h.symbol; $('assetName').value=h.name||''; $('assetCategory').value=h.category||'core'; $('assetBeta').value=h.beta ?? 1;
     $('assetQuantity').value=h.quantity ?? 0; $('assetCost').value=costOf(h) ?? ''; $('assetPrice').value=manualPrice(h);
     $('deleteHoldingBtn').hidden=false;
-    const q=h.quote||state.quoteCache[h.symbol]; $('assetQuoteHint').textContent=q?`目前報價 ${money2(q.price)} · 更新 ${fmtTime(q.quoteTime||q.lastUpdated)}；手動備援價 ${money2(manualPrice(h))}`:'此標的尚無 API 報價，將先使用手動價格。';
+    const q=quoteOf(h); $('assetQuoteHint').textContent=q?`目前報價 ${money2(q.price)} · 更新 ${fmtTime(q.quoteTime||q.lastUpdated)}；手動備援價 ${money2(manualPrice(h))}`:'此標的尚無 API 報價，將先使用手動價格。';
     openModal('holdingModal');
   }
   function saveHolding(e) {
@@ -1186,7 +1195,7 @@
         const row=rows[index], head=card.querySelector('.rb-stock-head'),meta=head.querySelector('div');
         meta.className='rb-stock-info';
         meta.querySelector('strong').innerHTML=`${escapeHtml(row.h.symbol)} ${category==='lever'?`<span class="rb-leverage-badge">${number(row.h.beta)}×</span>`:''}`;
-        const quote=row.h.quote||state.quoteCache[row.h.symbol];
+        const quote=quoteOf(row.h);
         meta.querySelector('small').textContent=row.h.name||row.h.symbol;
         const detail=document.createElement('small');detail.textContent=`市值 ${money(row.before*row.price)}`;meta.append(detail);
         const stamp=document.createElement('small');stamp.textContent=`股價 ${money2(row.price)}${quote?.date?` · 更新 ${quote.date}`:''}`;meta.append(stamp);

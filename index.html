@@ -54,11 +54,16 @@
                 <p id="totalPnlCoverage">填寫持股成本後可查看損益。</p>
               </div>
               <div class="total-pnl" id="totalDayPnl">
-                <div class="total-pnl-heading"><span>當日損益</span><button class="info-button" aria-label="查看當日損益計算方式" data-tip="依目前持股股數乘以最新報價與昨收參考價之差估算；百分比以計入持股的昨收參考市值計算。不含當日已實現損益、股息、稅費、現金進出與匯率變動。持股有異動時，以目前股數估算。">i</button></div>
+                <div class="total-pnl-heading"><span id="totalDayPnlLabel">當日損益</span><button class="info-button" aria-label="查看當日損益計算方式" data-tip="依目前持股股數乘以最新報價與昨收參考價之差估算；百分比以計入持股的昨收參考市值計算。不含當日已實現損益、股息、稅費、現金進出與匯率變動。持股有異動時，以目前股數估算。">i</button></div>
                 <div class="total-pnl-values" aria-live="polite"><strong id="totalDayPnlAmount">—</strong><span id="totalDayPnlPercent">—</span></div>
                 <p id="totalDayPnlCoverage">等待報價與昨收參考價。</p>
               </div>
             </div>
+            <details class="daily-pnl-details" id="dailyPnlDetails" hidden>
+              <summary>查看當日損益明細</summary>
+              <p>每檔損益＝（目前價格－昨收參考價）× 持有股數；報價時間可能略有不同。</p>
+              <div class="daily-pnl-scroll" tabindex="0" role="region" aria-label="逐檔當日損益明細，可左右捲動"><table><thead><tr><th>標的</th><th class="right">持有股數</th><th class="right">昨收參考價</th><th class="right">目前價格</th><th class="right">當日損益</th><th>狀態／報價時間</th></tr></thead><tbody id="dailyPnlRows"></tbody></table></div>
+            </details>
             <div class="total-breakdown"><div><span class="break-dot lever"></span><span>槓桿部位</span><strong id="leverValue">NT$0</strong></div><div><span class="break-dot core"></span><span>原形部位</span><strong id="coreValue">NT$0</strong></div><div><span class="break-dot cash"></span><span>現金＋類現金</span><strong id="cashValue">NT$0</strong></div></div>
           </article>
           <article class="panel beta-panel">

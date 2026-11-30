@@ -10,15 +10,22 @@ const source = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8').replac
     pnl: holdingPnl,
     summary: portfolioPnl,
     daily: portfolioDailyPnl,
+    price: priceOf,
+    renderDaily: renderDailyPnl,
     apply: applyRebalancePlan,
     undo: undoRebalancePlan
   };
 `);
+const elements=new Map();
+const element=id=>{
+  if(!elements.has(id))elements.set(id,{textContent:'',innerHTML:'',hidden:false,classList:{toggle(){}}});
+  return elements.get(id);
+};
 const context = {
   localStorage: { getItem: () => null, setItem() {} },
   window: {},
   MarketQuotes: require('../market-quotes'),
-  document: {}
+  document: {getElementById:element}
 };
 vm.createContext(context);
 vm.runInContext(source, context);
@@ -135,5 +142,41 @@ for(const previousClose of [undefined,null,0,-1,NaN,Infinity,'100']){
 api.set({holdings:[],quoteCache:{}});
 assert.equal(api.daily().amount,null);
 assert.equal(api.daily().total,0);
+
+// A phone clock a few seconds behind the broker must not drop the latest trade.
+const phoneNow=Date.parse('2026-11-30T09:35:00+08:00');
+const phoneQuote=(price,previousClose,seconds)=>({...dayQuote(price,previousClose,'2026-11-30'),quoteTime:phoneNow+seconds*1000});
+api.set({
+  holdings:[{symbol:'A',quantity:28},{symbol:'B',quantity:72},{symbol:'C',quantity:12}],
+  quoteCache:{A:phoneQuote(26.9,25.4,2),B:phoneQuote(8.69,8.18,-1),C:phoneQuote(14.09,13.67,-2)}
+});
+daily=api.daily(phoneNow);
+assert.equal(daily.count,3,'minor phone clock skew must not produce an intermittent 2/3 subtotal');
+near(daily.amount,83.76,'all three price differences contribute once, without multiplying leverage');
+api.renderDaily(daily);
+assert.equal(element('totalDayPnlLabel').textContent,'當日損益');
+assert.equal(element('totalDayPnlAmount').textContent,'+NT$84');
+assert.match(element('totalDayPnlCoverage').textContent,/已計入 3 檔/);
+assert.equal((element('dailyPnlRows').innerHTML.match(/<tr>/g)||[]).length,3,'the audit table shows all holdings');
+assert.match(element('dailyPnlRows').innerHTML,/25.4/,'the prior reference price is visible for checking');
+assert.equal(element('dailyPnlDetails').hidden,false);
+api.get().holdings[0].quote=phoneQuote(25.5,25.4,-60);
+near(api.daily(phoneNow).amount,83.76,'new cache quotes take precedence over a stale embedded holding quote');
+assert.equal(api.price(api.get().holdings[0]),26.9,'asset value and daily P/L use the same latest quote');
+api.get().quoteCache.A=phoneQuote(27,undefined,3);
+near(api.daily(phoneNow).amount,86.56,'a valid same-session reference survives a later tick missing that field');
+api.get().holdings[0].quote=dayQuote(25.5,25.4,'2026-11-27');
+assert.equal(api.daily(phoneNow).count,2,'references from another trading date must not be carried forward');
+assert.equal(api.daily(phoneNow).rows.find(row=>row.symbol==='A').reason,'缺少昨收參考價');
+api.renderDaily(api.daily(phoneNow));
+assert.equal(element('totalDayPnlLabel').textContent,'當日損益（部分）');
+assert.match(element('totalDayPnlCoverage').textContent,/2 \/ 3/);
+assert.match(element('dailyPnlRows').innerHTML,/缺少昨收參考價/);
+api.get().holdings[0].symbol='<img src=x>';
+api.renderDaily(api.daily(phoneNow));
+assert.match(element('dailyPnlRows').innerHTML,/&lt;img src=x&gt;/,'holding labels are escaped in the audit table');
+api.set({holdings:[],quoteCache:{}});
+api.renderDaily();
+assert.equal(element('dailyPnlDetails').hidden,true);
 
 console.log('PASS: optional costs, gain/loss, quote updates, average purchase cost, rebalance undo, daily holding return and mixed-session guards');

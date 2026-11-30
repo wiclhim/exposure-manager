@@ -2,6 +2,7 @@
   'use strict';
   const INDEX='IX0001';
   const VIX='TAIWANVIX';
+  const CLOCK_SKEW_MS=5*60*1000;
   const symbol=value=>String(value||'').trim().toUpperCase();
   const symbols=values=>[...new Set(values.map(symbol).filter(s=>/^[A-Z0-9.-]{1,12}$/.test(s)))];
   const marketSymbols=benchmark=>symbols([symbol(benchmark)||'0050',INDEX,VIX]);
@@ -28,22 +29,43 @@
   function dailyMove(quote,now=Date.now()) {
     if(!Number.isFinite(quote?.price)||quote.price<=0)return null;
     const stamp=timestamp(quote.quoteTime||quote.lastUpdated);
-    if(!stamp||stamp>now)return null;
+    // Broker timestamps can be a few seconds ahead of a phone's local clock.
+    // Keep rejecting implausible future quotes without dropping valid live trades.
+    if(!stamp||stamp>now+CLOCK_SKEW_MS)return null;
     const date=new Date(stamp+8*3600000).toISOString().slice(0,10);
     if(quote.date&&quote.date!==date)return null;
     const previousClose=Number.isFinite(quote.previousClose)&&quote.previousClose>0?quote.previousClose:null;
     return {date,previousClose,change:previousClose==null?null:quote.price-previousClose};
+  }
+  function latestQuote(quotes,now=Date.now()) {
+    const valid=quotes.filter(quote=>Number.isFinite(quote?.price)&&quote.price>0);
+    let latest=null;
+    for(const quote of valid){
+      const time=timestamp(quote.quoteTime||quote.lastUpdated)||0;
+      const latestTime=timestamp(latest?.quoteTime||latest?.lastUpdated)||0;
+      if(!latest||time>latestTime||(time===latestTime&&dailyMove(quote,now)?.previousClose!=null&&dailyMove(latest,now)?.previousClose==null))latest=quote;
+    }
+    const move=dailyMove(latest,now);
+    if(move&&move.previousClose==null){
+      const reference=valid.map(quote=>dailyMove(quote,now)).find(candidate=>candidate?.date===move.date&&candidate.previousClose!=null);
+      if(reference)return {...latest,previousClose:reference.previousClose};
+    }
+    return latest;
   }
   function referenceBatch(quotes,requested,references,cached=[]) {
     const wanted=new Set(requested),result=new Map(localBatch(quotes,requested).map(quote=>[quote.symbol,quote]));
     const refs=new Map((Array.isArray(references)?references:[]).filter(ref=>wanted.has(ref?.symbol)&&Number.isFinite(ref.previousClose)&&ref.previousClose>0).map(ref=>[ref.symbol,ref]));
     const saved=new Map();
     for(const quote of localBatch(cached,requested)){
-      if(!saved.has(quote.symbol)||timestamp(quote.quoteTime)>timestamp(saved.get(quote.symbol).quoteTime))saved.set(quote.symbol,quote);
+      saved.set(quote.symbol,latestQuote([quote,saved.get(quote.symbol)]));
     }
-    for(const [symbol,ref] of refs){
-      const quote=result.get(symbol)||saved.get(symbol);
-      if(dailyMove(quote)?.date===ref.date)result.set(symbol,{...quote,previousClose:ref.previousClose});
+    for(const symbol of new Set([...result.keys(),...refs.keys()])){
+      const quote=latestQuote([result.get(symbol),saved.get(symbol)]);
+      const move=dailyMove(quote),ref=refs.get(symbol);
+      if(result.has(symbol))result.set(symbol,quote);
+      if(move&&ref&&move.date===ref.date){
+        result.set(symbol,move.previousClose==null?{...quote,previousClose:ref.previousClose}:quote);
+      }
     }
     return [...result.values()];
   }
@@ -77,5 +99,5 @@
     const today = taipei.toISOString().slice(0, 10);
     return weekday >= 1 && weekday <= 5 && minutes >= 13 * 60 + 45 ? today : previousWeekday(today);
   }
-  return {INDEX,VIX,symbol,symbols,marketSymbols,privateOrigin,timestamp,localBatch,dailyMove,referenceBatch,shioajiIndexBar,gainToHigh,previousWeekday,expectedClosingDay};
+  return {INDEX,VIX,symbol,symbols,marketSymbols,privateOrigin,timestamp,localBatch,dailyMove,latestQuote,referenceBatch,shioajiIndexBar,gainToHigh,previousWeekday,expectedClosingDay};
 });

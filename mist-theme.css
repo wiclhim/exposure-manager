@@ -102,6 +102,17 @@ svg.ui-icon { display:block; width:19px; height:19px; flex-shrink:0; fill:none; 
 .total-pnl.holding-profit .total-pnl-values { color:var(--accent); }
 .total-pnl.holding-loss .total-pnl-values { color:var(--green); }
 .total-pnl>p { color:var(--muted); font:400 11px/1.8 var(--font-ui); margin:7px 0 0; }
+.daily-pnl-details { margin:14px 0; min-width:0; font:400 12px/1.8 var(--font-ui); }
+.daily-pnl-details summary { color:var(--accent); cursor:pointer; padding:7px 0; }
+.daily-pnl-details>p { color:var(--muted); margin:4px 0 10px; font-size:11px; }
+.daily-pnl-scroll { overflow-x:auto; max-width:100%; border:1px solid var(--line); border-radius:6px; }
+.daily-pnl-scroll table { width:100%; min-width:620px; border-collapse:collapse; }
+.daily-pnl-scroll :is(th,td) { padding:10px 12px; white-space:nowrap; font-size:11px; }
+.daily-pnl-scroll tbody th { background:transparent; color:var(--ink); font-weight:500; }
+.daily-pnl-scroll small { display:block; color:var(--muted); font-size:10px; }
+.daily-pnl-scroll .daily-profit { color:var(--accent); }
+.daily-pnl-scroll .daily-loss { color:var(--green); }
+.daily-pnl-details summary:focus-visible,.daily-pnl-scroll:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .total-breakdown { border-color:var(--line); padding-top:14px; gap:15px; }
 .total-breakdown>div { color:var(--muted); font-size:11px; gap:4px 6px; }
 .total-breakdown strong { color:var(--ink); font:500 13px var(--font-ui); overflow-wrap:anywhere; }
