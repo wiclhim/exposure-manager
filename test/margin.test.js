@@ -1,8 +1,17 @@
 const assert=require('node:assert/strict');
 const {normalize,summary,addOtcBalance,normalizeMaintenance,combine,segments,mergeHistory,annualHigh}=require('../margin-data');
 const financingSource=require('../financing-maintenance');
+const listedFallback=require('../listed-margin-fallback');
 const todayQuery=new Date(Date.now()+8*3600000).toISOString().slice(0,10).replaceAll('-','');
 const historicalQuery=url=>{const date=new URL(url).searchParams.get('date');return date&&date!==todayQuery;};
+const fallbackFixture={status:200,data:[
+  {name:'MarginPurchaseMoney',date:'2026-11-27',TodayBalance:430171978000},
+  {name:'MarginPurchaseMoney',date:'2026-11-30',TodayBalance:431064581000},
+  {name:'MarginPurchase',date:'2026-11-30',TodayBalance:8711811}
+]};
+const fallbackRows=normalize(listedFallback.normalize(fallbackFixture,'2026-11-30').body);
+assert.equal(fallbackRows.at(-1).balance,4310.64581,'FinMind TWD money matches TWSE thousands, never share counts');
+for(const data of [[],[...fallbackFixture.data,fallbackFixture.data[0]],fallbackFixture.data.map(row=>({...row,TodayBalance:-1})),fallbackFixture.data.map(row=>({...row,date:'2026-12-01'}))])assert.throws(()=>listedFallback.normalize({status:200,data},'2026-11-30'));
 const financingFixture={as_of:'2026-11-18',series:{d:['2026-11-17','2026-11-18'],v:[1.5228,1.5441]}};
 assert.deepEqual(financingSource.normalize(financingFixture),[
   {date:'2026-11-17',financingRate:152.28,financingSource:'FinLab'},
@@ -94,7 +103,8 @@ assert.equal(annualHigh([]).complete,false);
 function handler(){delete require.cache[require.resolve('../api/margin')];return require('../api/margin');}
 function response(){return{headers:{},code:200,setHeader(k,v){this.headers[k]=v;},status(n){this.code=n;return this;},json(v){this.body=v;return this;}};}
 (async()=>{
-  const original=global.fetch,originalLoad=financingSource.load;let count=0,currentOtc=otcSource;
+  const original=global.fetch,originalLoad=financingSource.load,originalFallback=listedFallback.load;let count=0,currentOtc=otcSource;
+  listedFallback.load=async()=>{throw Error('fallback offline');};
   const financingLoad=async()=>dates.slice(-3).map((day,i)=>({date:day.replace(/^(....)(..)(..)$/, '$1-$2-$3'),financingRate:186+i/10,financingSource:'FinLab'}));
   financingSource.load=financingLoad;
   const good=async url=>{
@@ -181,6 +191,11 @@ function response(){return{headers:{},code:200,setHeader(k,v){this.headers[k]=v;
     global.fetch=async url=>{if(new URL(url).hostname==='www.twse.com.tw'){unavailableAttempts++;throw new DOMException('offline','TimeoutError')}return good(url)};
     const unavailable=response();await handler()({method:'GET'},unavailable);
     assert.equal(unavailable.code,502);assert.equal(unavailableAttempts,2,'retries must remain bounded');
+    listedFallback.load=async()=>listedFallback.normalize({status:200,data:balanceSource.map(row=>({date:row.date.replace(/^(....)(..)(..)$/,'$1-$2-$3'),name:'MarginPurchaseMoney',TodayBalance:row.marginAmt*1000}))},lastIso);
+    const backup=response();await handler()({method:'GET'},backup);
+    assert.equal(backup.code,200);assert.equal(backup.body.balanceSource,'FinMind');
+    assert.equal(backup.body.data.at(-1).date,lastIso);assert.equal(backup.body.data.at(-1).listedBalance,normalize({stat:'OK',data:balanceSource}).at(-1).balance);
+    assert(backup.headers['Cache-Control'].includes('s-maxage=300'),'fallback data retries the primary later');
     const originalNow=Date.now,start=originalNow();let clock=start;
     try{
       Date.now=()=>clock;
@@ -188,7 +203,7 @@ function response(){return{headers:{},code:200,setHeader(k,v){this.headers[k]=v;
         const u=new URL(url);
         if(u.hostname==='www.twse.com.tw'){
           const cost=historicalQuery(url)?4000:9000;
-          if(clock+cost>start+24000){clock=start+24000;throw new DOMException('history budget exhausted','TimeoutError')}
+          if(clock+cost>start+20000){clock=start+20000;throw new DOMException('history budget exhausted','TimeoutError')}
           clock+=cost;
         }
         return good(url);
@@ -196,8 +211,8 @@ function response(){return{headers:{},code:200,setHeader(k,v){this.headers[k]=v;
       const limited=response();await handler()({method:'GET'},limited);
       assert.equal(limited.code,200);assert.equal(limited.body.historyIncomplete,true);
       assert.equal(limited.body.data.at(-1).date,lastIso,'optional backfill cannot discard valid latest balances');
-      assert(clock-start<=24000,'TWSE work leaves time for the remaining response flow');
+      assert(clock-start<=20000,'TWSE work leaves time for the backup and response flow');
     }finally{Date.now=originalNow;}
-  }finally{global.fetch=original;financingSource.load=originalLoad;}
+  }finally{global.fetch=original;financingSource.load=originalLoad;listedFallback.load=originalFallback;}
   console.log('PASS: margin units, date alignment, annual coverage and high, backup markers, pagination, concurrent caching and partial outages');
 })().catch(error=>{console.error(error);process.exitCode=1;});

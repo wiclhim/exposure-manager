@@ -98,7 +98,7 @@
     const stale=last&&(Date.now()-Date.parse(last.date+'T00:00:00+08:00'))/86400000>7;
     const rates=rows.filter(r=>Number.isFinite(r.financingRate)),lastRate=rates.at(-1);
     const balanceCount=rows.filter(row=>row.balance!=null).length;
-    $('marginStatus').textContent=`融資合計資料日 ${last?.date||'暫無資料'} · 維持率資料日 ${payload.maintenance?.latest?.date||'暫無資料'}${stale?' · 融資資料已超過 7 天，請留意時效':''}`;
+    $('marginStatus').textContent=`融資合計資料日 ${last?.date||'暫無資料'} · 維持率資料日 ${payload.maintenance?.latest?.date||'暫無資料'}${payload.balanceSource==='FinMind'?' · 上市採 FinMind 備援':''}${stale?' · 融資資料已超過 7 天，請留意時效':''}`;
     const values=rows.flatMap(r=>[r.balance,r.ma20]).filter(v=>v!=null),min=Math.min(...values),max=Math.max(...values),pad=Math.max((max-min)*.15,1),lo=min-pad,hi=max+pad;
     const chartWidth=mobile?480:900,left=mobile?90:72,right=mobile?460:818,plotWidth=right-left;
     const x=i=>left+i/Math.max(1,rows.length-1)*plotWidth,y=v=>24+(hi-v)/(hi-lo)*180,barMax=Math.max(1,...rows.map(r=>Math.abs(r.change??0))),barY=v=>280-v/barMax*35;
@@ -164,14 +164,14 @@
     const button = $('marginRefresh');
     const version=historyVersion, due=MarketQuotes.expectedClosingDay();
     const latestMargin=payload?.data.at(-1);
-    const updateMargin=force||!latestMargin||latestMargin.date<due||latestMargin.balance==null||latestMargin.financingRate==null||!MarginData.annualHigh(payload.data).complete;
+    const updateMargin=force||!latestMargin||latestMargin.date<due||latestMargin.balance==null||latestMargin.financingRate==null||payload?.balanceSource==='FinMind'||payload?.historyIncomplete||!MarginData.annualHigh(payload.data).complete;
     const updateVix=force||vixData.length<120||vixData.at(-1).date<due;
     if(!updateMargin&&!updateVix)return;
     refreshing=true;button.disabled = true;
     try {
       const [success]=await Promise.all([updateMargin?refresh(version):true,updateVix?refreshVix(version):null]);
       const latest=payload?.data.at(-1);
-      const incomplete=!success||!latest||latest.date<due||latest.balance==null||latest.financingRate==null||payload?.historyIncomplete||!MarginData.annualHigh(payload.data).complete;
+      const incomplete=!success||!latest||latest.date<due||latest.balance==null||latest.financingRate==null||payload?.balanceSource==='FinMind'||payload?.historyIncomplete||!MarginData.annualHigh(payload.data).complete;
       nextRefresh=Date.now()+(incomplete?300000:3600000);
     }
     finally { refreshing=false;button.disabled = false; }

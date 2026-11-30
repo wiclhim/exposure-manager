@@ -1,5 +1,6 @@
 const {normalize,addOtcBalance}=require('../margin-data');
 const {load:loadFinancingHistory}=require('../financing-maintenance');
+const {load:loadListedFallback}=require('../listed-margin-fallback');
 const financingHistory=require('../data/financing-maintenance-20261118.json');
 const otcHistory=require('../data/otc-margin-year-20261120.json');
 let cached=null,pending=null;
@@ -52,7 +53,7 @@ async function fetchTrend(name,date,deadline){
     const remaining=deadline-Date.now();
     if(remaining<=0)throw new Error('融資歷史補查時間已滿');
     try{
-      const response=await fetch(`https://www.twse.com.tw/rwd/zh/marginTrading/${name}?${query}`,{signal:AbortSignal.timeout(Math.min(date?4000:10000,remaining))});
+      const response=await fetch(`https://www.twse.com.tw/rwd/zh/marginTrading/${name}?${query}`,{signal:AbortSignal.timeout(Math.min(date?4000:8000,remaining))});
       if(!response.ok){
         const error=new Error('證交所服務暫時無法連線');error.status=response.status;
         error.retryable=response.status===429||response.status>=500;throw error;
@@ -69,7 +70,7 @@ async function fetchTrend(name,date,deadline){
 }
 async function loadTrend(name){
   // Leave time for optional OTC fallbacks within the function's 30-second limit.
-  const deadline=Date.now()+24000;
+  const deadline=Date.now()+20000;
   const latest=await fetchTrend(name,undefined,deadline);
   let data=latest.data,historyIncomplete=false;
   const last=data.map(row=>String(row.date)).sort().at(-1);
@@ -95,6 +96,15 @@ async function loadTrend(name){
   const yearSessions=data.filter(row=>String(row.date)>=rawFrom).length;
   return {body:{...latest,data},historyIncomplete,from,yearSessions};
 }
+async function loadBalance(){
+  try{
+    const trend=await loadTrend('MI_MARGN_TREND');normalize(trend.body);
+    return {...trend,balanceSource:'TWSE'};
+  }catch(error){
+    console.warn('margin-listed-fallback',JSON.stringify({from:'TWSE',to:'FinMind',kind:error.name}));
+    return loadListedFallback();
+  }
+}
 async function loadFinancingMaintenance(){
   const stored=new Map(financingHistory.map(row=>[row.date,row]));
   try {
@@ -110,7 +120,7 @@ module.exports=async function(req,res){
   try{
     if(!cached||Date.now()-cached.at>=cached.ttl*1000){
       if(!pending)pending=(async()=>{
-        const [balanceResult,otcResult,financingResult]=await Promise.allSettled([loadTrend('MI_MARGN_TREND'),loadOtcTrend(),loadFinancingMaintenance()]);
+        const [balanceResult,otcResult,financingResult]=await Promise.allSettled([loadBalance(),loadOtcTrend(),loadFinancingMaintenance()]);
         if(balanceResult.status!=='fulfilled')throw balanceResult.reason;
         const listed=normalize(balanceResult.value.body);
         const recentOtc=otcResult.status==='fulfilled'?otcResult.value:[];
@@ -130,8 +140,8 @@ module.exports=async function(req,res){
         const latest=data.findLast(row=>Number.isFinite(row.financingRate))||null;
         const maintenance={name:'台灣－上市櫃融資維持率（FinLab 估算）',scope:'上市＋上櫃融資股票',unit:'%',source:'FinLab',url:'https://finlab.finance/tools/margin-maintenance-ratio',latest,error:financing.error};
         const otcError=![...recentOtc,...fallbackOtc].some(row=>row.date===lastListedDate);
-        const payload={version:6,source:'臺灣證券交易所、證券櫃檯買賣中心',scope:'上市＋上櫃融資餘額',unit:'億元',fetchedAt:new Date().toISOString(),historyIncomplete:balanceResult.value.historyIncomplete,otcError,maintenance,data};
-        const ttl=financing.error||!latest||latest.date!==listed.at(-1).date||otcError||balance.at(-1).balance==null||payload.historyIncomplete?300:3600;
+        const payload={version:6,source:'臺灣證券交易所、證券櫃檯買賣中心；上市備援 FinMind',balanceSource:balanceResult.value.balanceSource,scope:'上市＋上櫃融資餘額',unit:'億元',fetchedAt:new Date().toISOString(),historyIncomplete:balanceResult.value.historyIncomplete,otcError,maintenance,data};
+        const ttl=payload.balanceSource==='FinMind'||financing.error||!latest||latest.date!==listed.at(-1).date||otcError||balance.at(-1).balance==null||payload.historyIncomplete?300:3600;
         cached={at:Date.now(),payload,ttl};
       })().finally(()=>{pending=null;});
       await pending;
