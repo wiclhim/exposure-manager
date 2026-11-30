@@ -1,0 +1,61 @@
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const now=Date.parse('2026-11-30T12:35:00+08:00');
+class Clock extends Date {static now(){return now;}}
+function harness(){
+  const nodes=new Map();
+  function make(){
+    const classes=new Set(),events={};let id='';
+    return {events,children:[{hidden:false},{hidden:false}],dataset:{},style:{},value:'',textContent:'',hidden:false,innerHTML:'',
+      set id(value){id=value;nodes.set(value,this)},get id(){return id},append(){},insertBefore(){},querySelector:()=>make(),querySelectorAll:()=>[],
+      addEventListener:(name,callback)=>events[name]=callback,
+      classList:{contains:value=>classes.has(value),toggle(value,on){if(on)classes.add(value);else classes.delete(value)},add:value=>classes.add(value),remove:value=>classes.delete(value)}};
+  }
+  const element=id=>{if(!nodes.has(id)){const node=make();node.id=id;}return nodes.get(id)};
+  const context={Date:Clock,IndexRisk:require('../risk-engine'),MarginData:require('../margin-data'),confirm:()=>true,window:{dispatchEvent(){}},document:{hidden:false,getElementById:element,createElement:make},localStorage:{getItem:()=>null},Event:class{constructor(type){this.type=type}},messages:[],writes:0};
+  vm.createContext(context);vm.runInContext(fs.readFileSync(path.join(__dirname,'../market-quotes.js'),'utf8'),context);
+  const source=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8').replace('  init();',`
+    globalThis.reviewApi={set(value){state=value;persist=()=>{globalThis.writes++};renderAll=()=>{};renderSettings=()=>{};renderFamiliarSettings=()=>{};renderCashAdjustmentPreview=()=>{};notify=value=>globalThis.messages.push(value);refreshQuotes=async()=>true;},
+      get:()=>state,live:(symbol,quote)=>liveMarketQuotes.set(symbol,quote),market:marketQuote,
+      stream(){marketStream={readyState:1,close(){}}},apply:applyShioajiQuotes,familiar:initFamiliarSettings,restore:restoreData,
+      status(value,delayed){shioajiStatus=value;shioajiQuoteDelayed=delayed;updateApiStatusUi();}
+    };
+  `);
+  vm.runInContext(source,context);
+  context.reviewApi.set({holdings:[{id:'a',symbol:'0050',name:'ETF',quantity:10,beta:1,cost:90,manualPrice:100}],quoteCache:{'0050':{symbol:'0050',price:120,quoteTime:now}},cash:1000,cashUsd:0,usdTwd:32,settings:{benchmark:'0050',target:{lever:0,core:100,cash:0},targetBeta:1,tolerance:10,coreTarget:100,realCashPct:10}});
+  return {api:context.reviewApi,context,element,make};
+}
+const failures=[];
+function check(name,fn){try{fn();console.log('PASS: '+name)}catch(error){failures.push({name,message:error.message});}}
+check('an active stream never overrides a newer saved quote',()=>{
+  const {api}=harness();api.live('0050',{symbol:'0050',price:110,quoteTime:now-300000});api.stream();assert.equal(api.market('0050').price,120);
+  api.apply({state:'connected',stream:true,quotes:[{symbol:'0050',price:125,quoteTime:now+1000}]},false);assert.equal(api.market('0050').price,125);
+});
+check('editing and restoring a stock symbol before blur preserves its cost',()=>{
+  const {api,element}=harness();api.familiar();const workspace=element('familiarWorkspace');
+  const card={dataset:{holding:'a'},querySelectorAll:()=>[]};
+  const input={value:'005',dataset:{holdingField:'symbol'},validity:{badInput:false},closest:()=>card};
+  workspace.events.input({target:input});assert.equal(api.get().holdings[0].cost,90);assert.equal(api.get().holdings[0].symbol,'0050');
+  input.value='0050';workspace.events.input({target:input});workspace.events.change({target:input});assert.equal(api.get().holdings[0].cost,90);
+});
+check('a cash balance edit produces one committed audit entry',()=>{
+  const {api,element}=harness();api.familiar();const workspace=element('familiarWorkspace');
+  const input={value:'1',dataset:{setting:'cash'}};
+  workspace.events.input({target:input});input.value='12';workspace.events.input({target:input});input.value='123';workspace.events.input({target:input});
+  assert.equal(api.get().cash,1000);assert.equal(api.get().cashChanges?.length||0,0);
+  workspace.events.change({target:input});assert.equal(api.get().cash,123);assert.equal(api.get().cashChanges.length,1);
+});
+check('delayed quotes never display a green status dot',()=>{
+  const {api,element}=harness();api.status('已連線 · 永豐報價延遲，顯示最後報價',true);
+  assert.equal(element('providerState').textContent,'報價延遲');assert.equal(element('marketDot').classList.contains('ok'),false);assert.equal(element('marketDot').classList.contains('warn'),true);
+});
+(async()=>{
+  const {api,context}=harness();api.live('0050',{symbol:'0050',price:130,quoteTime:now+1000});api.stream();
+  await api.restore({text:async()=>JSON.stringify({holdings:[],settings:{},quoteCache:null,history:[{date:'invalid'}]})});
+  assert.equal(api.get().quoteCache&&Object.keys(api.get().quoteCache).length,0);assert.equal(api.get().history.length,0);assert.equal(api.market('0050'),null,'restoring a backup clears quotes from the prior runtime');
+  const before=JSON.stringify(api.get()),writes=context.writes;
+  await api.restore({text:async()=>JSON.stringify({holdings:[{symbol:'0050',quantity:-10}],settings:{}})});
+  assert.equal(JSON.stringify(api.get()),before);assert.equal(context.writes,writes,'invalid backup data cannot partially overwrite the portfolio');
+  console.log('PASS: legacy backup shapes, stale runtime cleanup and atomic invalid-import rejection');
+  for(const failure of failures)console.error('FAIL: '+failure.name+' — '+failure.message);
+  assert.equal(failures.length,0,'review findings must remain fixed');
+})().catch(error=>{console.error(error);process.exitCode=1});

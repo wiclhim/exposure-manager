@@ -8,6 +8,10 @@
   };
   let isRefreshing = false;
   let quoteTimer = null;
+  let reconnectTimer = null;
+  let reconnectAttempt = 0;
+  let nextQuoteRetry = 0;
+  let pendingQuoteRefresh = null;
   let marketStream = null;
   let marketStreamKey = '';
   let marketFrame = null;
@@ -75,20 +79,26 @@
     }
     return [...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date));
   }
-  function loadState() {
-    try {
-      const parsed = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-      if (!parsed || typeof parsed !== 'object') return clone(defaults);
+  function normalizeStateShape(parsed) {
+      const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
+      if (!object(parsed)) return clone(defaults);
+      const settings=object(parsed.settings)?parsed.settings:{};
       return {
         ...clone(defaults), ...parsed,
-        settings: { ...clone(defaults.settings), ...(parsed.settings || {}), target: { ...clone(defaults.settings.target), ...((parsed.settings || {}).target || {}) } },
-        holdings: Array.isArray(parsed.holdings) ? parsed.holdings : [],
-        history: Array.isArray(parsed.history) ? parsed.history : [],
+        settings: { ...clone(defaults.settings), ...settings, target: { ...clone(defaults.settings.target), ...(object(settings.target)?settings.target:{}) } },
+        holdings: Array.isArray(parsed.holdings) ? parsed.holdings.filter(object) : [],
+        history: Array.isArray(parsed.history) ? parsed.history.filter(row=>object(row)&&IndexRisk.validDate(row.date)) : [],
         indexHistory: IndexRisk.mergeDailyBars(parsed.indexHistory),
         marginHistory: MarginData.mergeHistory(parsed.marginHistory),
         vixHistory: mergeVixHistory([], parsed.vixHistory),
-        quoteCache: parsed.quoteCache || {}
+        quoteCache: object(parsed.quoteCache)?parsed.quoteCache:{},
+        cashChanges: Array.isArray(parsed.cashChanges)?parsed.cashChanges:[],
+        rebalanceLog: Array.isArray(parsed.rebalanceLog)?parsed.rebalanceLog:[]
       };
+  }
+  function loadState() {
+    try {
+      return normalizeStateShape(JSON.parse(localStorage.getItem(STORE_KEY) || 'null'));
     } catch { return clone(defaults); }
   }
   function persist() {
@@ -469,8 +479,9 @@
       : '首次配對時，手機先連上 Tailscale，電腦可用本機行情服務。完成後用 4G 開網站即可。';
     $('clearShioajiRemoteBtn').hidden = !remoteQuoteOrigin;
     for (const id of ['marketDot','sideStatusDot']) {
-      $(id).classList.toggle('ok', ready);
+      $(id).classList.toggle('ok', ready && !delayed);
       $(id).classList.toggle('bad', !ready);
+      $(id).classList.toggle('warn', delayed);
     }
   }
   function renderAll() { syncModelTargets(); renderOverview(); if(currentPage==='holdings')renderHoldings(); if(currentPage==='rebalance')renderRebalance(); if(currentPage==='history')renderHistory(); if(currentPage==='settings'){renderFamiliarSummary();refreshFamiliarHoldingValues();} }
@@ -546,7 +557,7 @@
       status.textContent = '配對完成。下次開網站會自動優先使用 ngrok。';
     } catch (error) {
       status.textContent = error.message;
-    } finally { button.disabled = false; }
+    } finally { button.disabled = false;window.dispatchEvent(new Event('exposure-operation-complete')); }
   }
   async function pairRemoteQuotes(event) {
     event.preventDefault();
@@ -571,7 +582,7 @@
       }
     } catch (error) {
       $('shioajiPairStatus').textContent = error.message;
-    } finally { button.disabled = false; }
+    } finally { button.disabled = false;window.dispatchEvent(new Event('exposure-operation-complete')); }
   }
   function clearRemoteQuotes() {
     localStorage.removeItem(SHIOAJI_REMOTE_STORE);
@@ -598,7 +609,7 @@
     for (const quote of quotes) {
       updateQuoteEverywhere(quote.symbol, quote);
       const live = liveMarketQuotes.get(quote.symbol);
-      if (refreshMarket && live && MarketQuotes.timestamp(quote.quoteTime) >= MarketQuotes.timestamp(live.quoteTime)) {
+      if (live && MarketQuotes.timestamp(quote.quoteTime) >= MarketQuotes.timestamp(live.quoteTime)) {
         liveMarketQuotes.set(quote.symbol, quote);
       }
     }
@@ -608,10 +619,25 @@
     renderAll();
   }
   function marketQuote(symbol) {
-    const live = MarketQuotes.latestQuote([liveMarketQuotes.get(symbol)]);
-    const saved = MarketQuotes.latestQuote([state.quoteCache[symbol]]);
-    if (live && marketStream?.readyState === 1) return live;
-    return live && MarketQuotes.timestamp(live.quoteTime) >= (MarketQuotes.timestamp(saved?.quoteTime || saved?.lastUpdated) || 0) ? live : saved;
+    return MarketQuotes.latestQuote([liveMarketQuotes.get(symbol),state.quoteCache[symbol]]);
+  }
+  function resetQuoteRetry() {
+    if(reconnectTimer!==null)clearTimeout(reconnectTimer);
+    reconnectTimer=null;reconnectAttempt=0;nextQuoteRetry=0;
+  }
+  function scheduleQuoteReconnect() {
+    if(reconnectTimer!==null||document.hidden||!shioajiEnabled)return;
+    const delay=[3000,10000,30000,60000,300000][Math.min(reconnectAttempt++,4)];
+    nextQuoteRetry=Date.now()+delay;
+    reconnectTimer=setTimeout(()=>{
+      reconnectTimer=null;
+      if(document.hidden)return;
+      void refreshQuotes().then(ok=>{if(ok===false)scheduleQuoteReconnect();});
+    },delay);
+  }
+  function resumeQuotes() {
+    if(document.hidden)return;
+    resetQuoteRetry();void refreshQuotes();
   }
   function stopMarketStream() {
     marketStream?.close();
@@ -710,6 +736,7 @@
           || quote.high !== previous?.high || quote.low !== previous?.low;
       }
       if (body.holdingsSync === true) {
+        if(!health.delayed)resetQuoteRetry();
         source.holdingsSync = true;
         quotes.forEach(quote => updateQuoteEverywhere(quote.symbol, quote));
         persist();
@@ -726,10 +753,10 @@
     };
     source.onerror = () => {
       if (marketStream !== source) return;
-      shioajiStatus = origin === SHIOAJI_NGROK ? 'ngrok 推播中斷 · 正在嘗試備用連線' : '永豐即時推播暫停 · 等待重連';
+      shioajiStatus = origin === SHIOAJI_NGROK ? 'ngrok 推播中斷 · 正在重新連線' : '永豐即時推播暫停 · 等待重連';
       $('footerUpdated').textContent = shioajiStatus;
       updateApiStatusUi();
-      if (origin === SHIOAJI_NGROK) void refreshQuotes(false, true);
+      if (origin === SHIOAJI_NGROK) scheduleQuoteReconnect();
     };
   }
   function indexQuoteReading(symbol=MarketQuotes.INDEX) {
@@ -768,7 +795,12 @@
     else stopMarketStream();
   }
   async function refreshQuotes(interactive=false, backupOnly=false) {
-    if (isRefreshing || (!interactive && !shioajiEnabled)) return;
+    if (!interactive && !shioajiEnabled) return;
+    if(interactive)resetQuoteRetry();
+    if(isRefreshing){
+      pendingQuoteRefresh={interactive:interactive||pendingQuoteRefresh?.interactive||false,backupOnly:pendingQuoteRefresh?.backupOnly===false?false:backupOnly};
+      return;
+    }
     isRefreshing = true;
     const version = connectionVersion;
     const backup = backupQuoteOrigin();
@@ -793,7 +825,10 @@
       shioajiStatus = errors.join('。');
       updateApiStatusUi();
       return false;
-    } finally { isRefreshing = false; }
+    } finally {
+      isRefreshing = false;
+      if(pendingQuoteRefresh){const pending=pendingQuoteRefresh;pendingQuoteRefresh=null;void Promise.resolve().then(()=>refreshQuotes(pending.interactive,pending.backupOnly));}
+    }
   }
   function holdingHighOf(symbol){
     const s=MarketQuotes.symbol(symbol),market=state.marketHistory?.symbol===s?state.marketHistory:null,holding=state.holdingHighs?.[s];
@@ -801,13 +836,13 @@
   }
   function startQuoteTimer() {
     clearInterval(quoteTimer);
-    let nextRetry = 0;
+    nextQuoteRetry = 0;
     quoteTimer = setInterval(() => {
-      if (document.hidden || Date.now() < nextRetry) return;
+      if (document.hidden || reconnectTimer!==null || Date.now() < nextQuoteRetry) return;
       const expectedStreamKey = quoteOrigin() + '|' + currentQuoteSymbols().slice(0, 100).join(',');
       let combined = marketStream?.readyState === 1 && marketStream.holdingsSync === true && marketStreamKey === expectedStreamKey;
       const health=MarketQuotes.connectionStatus({state:'connected',quotes:MarketQuotes.marketSymbols(state.settings.benchmark).map(marketQuote).filter(Boolean)},true,Date.now(),state.settings.benchmark);
-      if (combined && health.delayed) {
+      if (marketStream?.readyState===1 && marketStreamKey===expectedStreamKey && health.delayed) {
         showQuoteStatus(health.text,quoteOrigin(),true);
         stopMarketStream();
         combined=false;
@@ -816,14 +851,14 @@
         const taipei = new Date(Date.now() + 8 * 60 * 60 * 1000);
         const minutes = taipei.getUTCHours() * 60 + taipei.getUTCMinutes();
         const weekdays = taipei.getUTCDay() >= 1 && taipei.getUTCDay() <= 5;
-        const offHours = !weekdays || minutes < 530 || minutes >= 825;
+        const offHours = !weekdays || minutes < 530 || minutes >= 875;
         if (offHours && quoteOrigin() === SHIOAJI_NGROK && marketStream?.readyState === 1 && marketStreamKey === expectedStreamKey) return;
         if (offHours || combined) {
-          nextRetry = Date.now() + 15 * 60000;
+          nextQuoteRetry = Date.now() + 15 * 60000;
         }
       }
       void refreshQuotes().then(ok => {
-        if (ngrokToken && ok === false) nextRetry = Math.max(nextRetry, Date.now() + 5 * 60000);
+        if (ngrokToken && ok === false) nextQuoteRetry = Math.max(nextQuoteRetry, Date.now() + 5 * 60000);
       });
     }, 60000);
   }
@@ -943,7 +978,7 @@
     const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
   }
   function exportHoldings() {
-    const rows=[['代號','名稱','分類','數量','成本均價','目前價格','市值','Beta','報價時間','52 週最高價','高點日期','回到高點需漲%','未實現損益','未實現報酬率%'],...state.holdings.map(h=>{const high=holdingHighOf(h.symbol),gain=MarketQuotes.gainToHigh(priceOf(h),high?.highPrice),pnl=holdingPnl(h);return [h.symbol,h.name,categoryName(h.category),h.quantity,costOf(h),priceOf(h),marketValue(h),h.beta,fmtTime(h.quote?.quoteTime||h.quote?.lastUpdated),high?.highPrice,high?.highPriceDate,gain?.toFixed(2),pnl?.amount.toFixed(2),pnl?.percent.toFixed(2)];})];
+    const rows=[['代號','名稱','分類','數量','成本均價','目前價格','市值','Beta','報價時間','52 週最高價','高點日期','回到高點需漲%','未實現損益','未實現報酬率%'],...state.holdings.map(h=>{const high=holdingHighOf(h.symbol),gain=MarketQuotes.gainToHigh(priceOf(h),high?.highPrice),pnl=holdingPnl(h),quote=quoteOf(h);return [h.symbol,h.name,categoryName(h.category),h.quantity,costOf(h),priceOf(h),marketValue(h),h.beta,fmtTime(quote?.quoteTime||quote?.lastUpdated),high?.highPrice,high?.highPriceDate,gain?.toFixed(2),pnl?.amount.toFixed(2),pnl?.percent.toFixed(2)];})];
     csvDownload(`exposure-manager-holdings-${today()}.csv`,rows);
   }
   function exportHistory() {
@@ -955,17 +990,33 @@
   }
   async function restoreData(file) {
     try{const data=JSON.parse(await file.text());if(!data||!Array.isArray(data.holdings)||!data.settings)throw new Error('備份檔格式不正確');
+      if(typeof data.settings!=='object'||Array.isArray(data.settings))throw new Error('備份設定格式不正確');
+      for(const [key,max] of [['targetBeta',5],['tolerance',50],['coreTarget',100]])if(data.settings[key]!=null&&(!Number.isFinite(Number(data.settings[key]))||Number(data.settings[key])<0||Number(data.settings[key])>max))throw new Error('備份目標設定數值不正確');
+      for(const key of ['cash','cashUsd','usdTwd'])if(data[key]!=null&&(!Number.isFinite(Number(data[key]))||Number(data[key])<0))throw new Error('備份資金數值不正確');
+      for(const holding of data.holdings){
+        if(!holding||typeof holding!=='object'||Array.isArray(holding)||!Number.isFinite(Number(holding.quantity??0))||Number(holding.quantity??0)<0)throw new Error('備份持股股數不正確');
+        if(holding.symbol&&!/^[A-Z0-9.-]{1,12}$/.test(String(holding.symbol)))throw new Error('備份持股代號不正確');
+        for(const key of ['beta','cost','manualPrice'])if(holding[key]!=null&&(!Number.isFinite(Number(holding[key]))||(key!=='beta'&&Number(holding[key])<0)))throw new Error('備份持股數值不正確');
+      }
+      const normalized=normalizeStateShape(data);
       if(!confirm('匯入資料會覆蓋目前持倉與設定；歷史依日期合併，同一天以備份為準。確定繼續？'))return;
-      const mergedHistory=new Map(state.history.map(row=>[row.date,row]));
-      (Array.isArray(data.history)?data.history:[]).forEach(row=>mergedHistory.set(row.date,row));
+      const mergedHistory=new Map(normalizeStateShape(state).history.map(row=>[row.date,row]));
+      normalized.history.forEach(row=>mergedHistory.set(row.date,row));
       const indexHistory = IndexRisk.mergeDailyBars(state.indexHistory, data.indexHistory);
       const marginHistory = MarginData.mergeHistory(state.marginHistory, data.marginHistory);
       const vixHistory = mergeVixHistory(state.vixHistory, data.vixHistory);
-      state={...clone(defaults),...data,indexHistory,marginHistory,vixHistory,history:[...mergedHistory.values()],settings:{...clone(defaults.settings),...data.settings,target:{...clone(defaults.settings.target),...(data.settings.target||{})}}};
+      state={...normalized,indexHistory,marginHistory,vixHistory,history:[...mergedHistory.values()]};
+      resetPortfolioRuntime();
       persist();renderAll();renderSettings();
       window.dispatchEvent(new Event('exposure-market-history-changed'));
+      if(shioajiEnabled)void refreshQuotes();
       notify('資料備份已匯入');
     }catch(e){notify(`匯入失敗：${e.message}`);}
+  }
+  function resetPortfolioRuntime() {
+    connectionVersion++;pendingQuoteRefresh=null;
+    resetQuoteRetry();stopMarketStream();liveMarketQuotes.clear();
+    Object.assign(rebalanceUi,{beta:null,mode:'normal',precision:1000,excluded:new Set(),from:'',to:'',confirmation:''});
   }
   function bindEvents() {
     document.querySelectorAll('[data-page]').forEach(el=>el.addEventListener('click',()=>setPage(el.dataset.page)));
@@ -1008,16 +1059,18 @@
     $('shioajiPairForm').addEventListener('submit', pairRemoteQuotes);
     $('clearShioajiRemoteBtn').addEventListener('click', clearRemoteQuotes);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) stopMarketStream();
-      else void refreshQuotes();
+      if (document.hidden) {resetQuoteRetry();stopMarketStream();}
+      else resumeQuotes();
     });
+    window.addEventListener('online',resumeQuotes);
     $('saveSnapshotBtn').addEventListener('click',saveSnapshot);$('historyExportBtn').addEventListener('click',exportHistory);$('exportCsvBtn').addEventListener('click',exportHoldings);
     $('historyBody').addEventListener('click',e=>{const btn=e.target.closest('[data-delete-history]');if(!btn)return;const date=btn.dataset.deleteHistory;if(confirm(`確定刪除 ${date} 的快照？`)){state.history=state.history.filter(x=>x.date!==date);persist();renderHistory();}});
     $('clearHistoryBtn').addEventListener('click',()=>{if(confirm('確定清除所有歷史快照？建議先匯出 CSV。')){state.history=[];persist();renderHistory();notify('歷史紀錄已清除');}});
     $('backupBtn').addEventListener('click',backupData);$('restoreInput').addEventListener('change',e=>{if(e.target.files?.[0])restoreData(e.target.files[0]);e.target.value='';});
     $('resetAllBtn').addEventListener('click',()=>{
       if (!confirm('確定清空全部持倉、設定與歷史紀錄？此操作無法復原，建議先下載備份。')) return;
-      state=clone(defaults);persist();renderAll();renderSettings();
+      state=clone(defaults);resetPortfolioRuntime();persist();renderAll();renderSettings();
+      if(shioajiEnabled)void refreshQuotes();
       window.dispatchEvent(new Event('exposure-market-history-changed'));
       notify('所有資料已清空');
     });
@@ -1321,7 +1374,7 @@
       state[key]=value;
       if(key!=='usdTwd' && oldValue!==value) {
         state.cashChanges=state.cashChanges||[];
-        state.cashChanges.push({at:new Date().toISOString(),currency:key==='cash'?'TWD':'USD',before:oldValue,after:value,reason:state.cashReason||'flow'});
+        state.cashChanges.push({at:new Date().toISOString(),currency:key==='cash'?'TWD':'USD',before:oldValue,after:value,delta:value-oldValue,reason:'correction'});
       }
     } else {
       state.settings[key]=value;
@@ -1367,15 +1420,15 @@
       if(input.name==='cashReason') {state.cashReason=input.value;persist();renderCashAdjustmentPreview();return;}
       if(input.id==='cashAdjustmentAmount'){cashAdjustmentDraft.amount=input.value;renderCashAdjustmentPreview();return;}
       if(input.id==='cashAdjustmentCurrency'){cashAdjustmentDraft.currency=input.value;renderCashAdjustmentPreview();return;}
-      if(input.dataset.setting) {saveFamiliarValue(input.dataset.setting,Number(input.value));renderCashAdjustmentPreview();return;}
+      if(input.dataset.setting) {
+        if(['cash','cashUsd'].includes(input.dataset.setting))return;
+        saveFamiliarValue(input.dataset.setting,Number(input.value));renderCashAdjustmentPreview();return;
+      }
       if(input.dataset.holdingField) {
         const h=state.holdings.find(row=>row.id===input.closest('[data-holding]').dataset.holding);if(!h)return;
         const key=input.dataset.holdingField;
-        if(key==='symbol') {
-          const symbol=input.value.trim().toUpperCase();
-          if(symbol && !/^[A-Z0-9.-]{1,12}$/.test(symbol)){notify('請輸入有效標的代號');input.value=h.symbol;return;}
-          if(symbol!==h.symbol){h.symbol=symbol;h.name=symbol;h.quote=null;h.manualPrice=0;h.cost=null;}
-        } else {
+        if(key==='symbol')return;
+        {
           const value=Number(input.value);
           if(input.validity.badInput||!Number.isFinite(value)||value<0||(key==='targetWeight'&&value>100)||(key==='beta'&&value>10)){notify('請檢查欄位數值');input.value=key==='cost'?(costOf(h)??''):h[key]||0;return;}
           h[key]=key==='cost'?(value>0?value:null):value;
@@ -1384,7 +1437,27 @@
       }
     });
     workspace.addEventListener('change',event=>{
-      if(event.target.dataset.holdingField==='symbol') refreshQuotes();
+      const input=event.target,key=input.dataset.setting;
+      if(['cash','cashUsd'].includes(key)){
+        if(input.validity?.badInput||input.value.trim()===''){input.value=state[key]||0;notify('請輸入有效的現金餘額');return;}
+        if(!saveFamiliarValue(key,Number(input.value)))input.value=state[key]||0;
+        renderCashAdjustmentPreview();return;
+      }
+      if(input.dataset.holdingField==='symbol'){
+        const card=input.closest('[data-holding]'),h=state.holdings.find(row=>row.id===card.dataset.holding);if(!h)return;
+        const symbol=input.value.trim().toUpperCase();
+        if(!/^[A-Z0-9.-]{1,12}$/.test(symbol)){input.value=h.symbol;notify('請輸入有效標的代號');return;}
+        input.value=symbol;
+        if(symbol!==h.symbol){
+          h.symbol=symbol;h.name=symbol;h.quote=null;h.manualPrice=0;h.cost=null;
+          for(const field of card.querySelectorAll('[data-holding-field]')){
+            if(field.dataset.holdingField==='cost')field.value='';
+            if(field.dataset.holdingField==='manualPrice')field.value='0';
+          }
+          persist();renderAll();
+        }
+        void refreshQuotes();
+      }
     });
     workspace.addEventListener('click',event=>{
       const button=event.target.closest('button');if(!button)return;

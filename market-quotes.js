@@ -77,7 +77,7 @@
     const { price, high, low } = quote;
     if (![price, high, low].every(Number.isFinite) || low <= 0 || price < low || price > high) return null;
     const quoteTime = timestamp(quote.quoteTime);
-    if (!quoteTime || quoteTime > now) return null;
+    if (!quoteTime || quoteTime > now+CLOCK_SKEW_MS) return null;
     const taipei = new Date(quoteTime + 8 * 3600000);
     const date = taipei.toISOString().slice(0, 10);
     if (quote.date !== date) return null;
@@ -91,6 +91,8 @@
     const market=[symbol(benchmark)||'0050',INDEX];
     const incoming=Array.isArray(body.quotes)?body.quotes:[];
     const stale=trading&&market.some(code=>!incoming.some(quote=>quote.symbol===code&&(timestamp(quote.quoteTime)||0)>=now-180000&&timestamp(quote.quoteTime)<=now+CLOCK_SKEW_MS));
+    if(body.state==='login_error')return {delayed:true,text:'永豐登入失敗，顯示最後報價'};
+    if(body.state==='connecting')return {delayed:true,text:'永豐連線中，顯示最後報價'};
     if(body.state==='reconnecting')return {delayed:true,text:'已連線 · 永豐行情重連中，顯示最後報價'};
     if(body.marketStale||stale)return {delayed:true,text:'已連線 · 永豐報價延遲，顯示最後報價'};
     if(body.closingPending)return {delayed:true,text:'已連線 · 收盤報價待補，顯示最後報價'};
@@ -114,5 +116,18 @@
     const today = taipei.toISOString().slice(0, 10);
     return weekday >= 1 && weekday <= 5 && minutes >= 13 * 60 + 45 ? today : previousWeekday(today);
   }
-  return {INDEX,VIX,symbol,symbols,marketSymbols,privateOrigin,timestamp,localBatch,dailyMove,latestQuote,referenceBatch,connectionStatus,shioajiIndexBar,gainToHigh,previousWeekday,expectedClosingDay};
+  function historyRefreshAfter(rows) {
+    const latest=rows.at(-1);if(!latest)return undefined;
+    const first=new Date(latest.date+'T00:00:00Z');first.setUTCDate(first.getUTCDate()-364);
+    if(rows.filter(row=>row.date>=first.toISOString().slice(0,10)).length<200)return undefined;
+    return rows.filter(row=>!row.quoteTime).at(-1)?.date;
+  }
+  function historyCovered(lastDate,nextDate,verifiedThrough) {
+    return [lastDate,verifiedThrough].filter(Boolean).sort().at(-1)>=previousWeekday(nextDate);
+  }
+  function tradingDaysSince(rows,appliedDate) {
+    if(!appliedDate)return Infinity;
+    return rows.filter(row=>row.date>appliedDate).length;
+  }
+  return {INDEX,VIX,symbol,symbols,marketSymbols,privateOrigin,timestamp,localBatch,dailyMove,latestQuote,referenceBatch,connectionStatus,shioajiIndexBar,gainToHigh,previousWeekday,expectedClosingDay,historyRefreshAfter,historyCovered,tradingDaysSince};
 });

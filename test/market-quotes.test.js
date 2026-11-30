@@ -49,7 +49,8 @@ for (const invalidQuote of [
 ]) {
   assert.equal(quotes.shioajiIndexBar(invalidQuote, closeTime), null);
 }
-assert.equal(quotes.shioajiIndexBar(indexQuote, closeTime - 1), null);
+assert.equal(quotes.shioajiIndexBar(indexQuote, closeTime - 2000).closed,true,'index bars allow the same small clock skew as prices');
+assert.equal(quotes.shioajiIndexBar(indexQuote, closeTime - 300001), null);
 assert.equal(quotes.gainToHigh(80, 100), 25);
 assert.equal(quotes.gainToHigh(101, 100), 0);
 assert.equal(quotes.gainToHigh(100, 100), 0);
@@ -60,6 +61,10 @@ const liveBody={state:'connected',stream:true,marketStale:false,quotes:[{symbol:
 assert.equal(quotes.connectionStatus(liveBody,true,liveNow).delayed,false);
 assert.equal(quotes.connectionStatus({...liveBody,quotes:[liveBody.quotes[0],{symbol:'IX0001',quoteTime:liveNow-240000}]},true,liveNow).delayed,true,'transport availability cannot hide a single stale market quote');
 assert.equal(quotes.connectionStatus({...liveBody,state:'reconnecting'},true,liveNow).delayed,true);
+for(const state of ['connecting','login_error'])assert.equal(quotes.connectionStatus({...liveBody,state,marketSession:'closed'},true,liveNow).delayed,true);
+assert.equal(quotes.tradingDaysSince([{date:'2026-11-20'}],'2026-11-25'),0,'restoring older history cannot bypass the last applied-date cooldown');
+assert.equal(quotes.historyCovered('2026-11-30','2026-12-02','2026-12-01'),true,'a verified weekday closure is not a missing trading day');
+assert.equal(quotes.historyCovered('2026-11-30','2026-12-02','2026-11-30'),false,'unverified gaps must stay blocked');
 assert.match(quotes.connectionStatus({...liveBody,closingPending:true},true,Date.parse('2026-11-30T17:00:00+08:00')).text,/收盤報價待補/);
 assert.match(quotes.connectionStatus({...liveBody,marketSession:'closed'},true,Date.parse('2026-11-30T17:00:00+08:00')).text,/盤後報價/);
 console.log('PASS: paired Shioaji quotes, invalid quotes, and 52-week recovery gain');

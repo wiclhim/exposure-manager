@@ -17,10 +17,24 @@ if ($logFile -and $logFile.LastWriteTimeUtc -gt $taipei.UtcDateTime.AddMinutes(-
 
 $symbols = @('0050', 'IX0001')
 $snapshot = $null
+$probeError = ''
 try {
     $snapshot = Invoke-RestMethod -Uri 'http://127.0.0.1:8765/quotes?symbols=0050,IX0001' -TimeoutSec 4
 } catch {
-    # A stuck or stopped relay may not respond on loopback.
+    $probeError = [string]$_.Exception.Status
+    if (!$probeError) { $probeError = $_.Exception.GetType().Name }
+}
+if (!$snapshot) {
+    $probeListener = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue
+    if ($probeListener) {
+        Start-Sleep -Milliseconds 2000
+        try {
+            $snapshot = Invoke-RestMethod -Uri 'http://127.0.0.1:8765/quotes?symbols=0050,IX0001' -TimeoutSec 4
+        } catch {
+            $probeError = [string]$_.Exception.Status
+            if (!$probeError) { $probeError = $_.Exception.GetType().Name }
+        }
+    }
 }
 $cutoff = $taipei.AddMinutes(-3).ToUnixTimeMilliseconds()
 $quotes = @($snapshot.quotes | Where-Object { $_.symbol -in $symbols })
@@ -34,7 +48,7 @@ if ($logFile -and $logFile.Length -ge 65536) {
     Move-Item -LiteralPath $logPath -Destination (Join-Path $ProfileDirectory 'watchdog.log.1') -Force
 }
 $reason = if (!$snapshot) { 'relay unavailable' } elseif ($snapshot.state -eq 'login_error') { 'broker login failed' } elseif ($snapshot.state -ne 'connected') { 'broker not connected' } else { 'benchmarks stale' }
-Add-Content -LiteralPath $logPath -Value "$($taipei.ToString('o')) restarting relay ($reason)" -Encoding UTF8
+Add-Content -LiteralPath $logPath -Value "$($taipei.ToString('o')) restarting relay ($reason; probe=$probeError; task=$($task.State))" -Encoding UTF8
 
 # Keep the latest benchmark prices available while the new session connects.
 $configPath = Join-Path $ProfileDirectory 'tailscale.json'
@@ -58,15 +72,17 @@ if ($task.State -eq 'Running') {
     Stop-ScheduledTask -InputObject $task
     Start-Sleep -Milliseconds 800
 }
-$listener = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue
-if ($listener) {
-    $owner = Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)"
+$listeners = @(Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue)
+foreach ($processId in @($listeners | Select-Object -ExpandProperty OwningProcess -Unique)) {
+    $owner = Get-CimInstance Win32_Process -Filter "ProcessId=$processId"
+    if (!$owner) { continue }
     $relayPath = Join-Path $PSScriptRoot 'shioaji-feed.py'
     if ($owner.Name -ne 'python.exe' -or !$owner.CommandLine -or
         $owner.CommandLine.IndexOf($relayPath, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
         throw 'The quote port is held by a different process.'
     }
-    Stop-Process -Id $owner.ProcessId
+    try { Stop-Process -Id $owner.ProcessId -ErrorAction Stop }
+    catch { if (Get-Process -Id $owner.ProcessId -ErrorAction SilentlyContinue) { throw } }
     Wait-Process -Id $owner.ProcessId -Timeout 4 -ErrorAction SilentlyContinue
 }
 Start-ScheduledTask -TaskName $taskName

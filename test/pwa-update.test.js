@@ -9,7 +9,7 @@ const source=fs.readFileSync(path.join(__dirname,'../install.js'),'utf8');
 const oldVersion='1'.repeat(20),newVersion='2'.repeat(20);
 const flush=()=>new Promise(resolve=>setTimeout(resolve,5));
 
-function harness(loaded=oldVersion,href='https://example.test/?view=overview#shioaji=backup'){
+function harness(loaded=oldVersion,href='https://example.test/?view=overview#shioaji=backup',session=new Map()){
   const events=new Map(),elements=new Map(),requests=[],replacements=[],cleaned=[];
   const state={version:loaded,online:true,hidden:false,editing:false,focused:false,fail:false,now:100000};
   function node(){
@@ -20,7 +20,8 @@ function harness(loaded=oldVersion,href='https://example.test/?view=overview#shi
   const listen=(target,name,handler)=>{const key=target+':'+name;if(!events.has(key))events.set(key,[]);events.get(key).push(handler);};
   const document={
     readyState:'loading',body:node(),activeElement:node(),get hidden(){return state.hidden;},
-    querySelector:selector=>selector==='meta[name="app-version"]'?(loaded?{content:loaded}:null):state.editing?node():null,
+    querySelector:selector=>selector==='meta[name="app-version"]'?(loaded?{content:loaded}:null):
+      (state.editing&&selector.includes('.modal-backdrop.open'))||(state.pairing&&selector.includes('#pairNgrokBtn:disabled'))||(state.confirming&&selector.includes('[data-rbconfirm]'))?node():null,
     getElementById:id=>elements.get(id)||null,createElement:node,
     addEventListener:(name,handler)=>listen('document',name,handler)
   };
@@ -31,8 +32,9 @@ function harness(loaded=oldVersion,href='https://example.test/?view=overview#shi
     matchMedia:()=>({matches:false,addEventListener(){}})
   };
   class Clock extends Date {static now(){return state.now;}}
-  const navigator={get onLine(){return state.online;}};
-  vm.runInNewContext(source,{window,document,navigator,URL,Date:Clock,AbortSignal,setTimeout,fetch:async(url,options)=>{
+  const navigator={get onLine(){return state.online;},serviceWorker:{addEventListener:(name,handler)=>listen('worker',name,handler),register:async()=>({update:async()=>{}})}};
+  const sessionStorage={getItem:key=>session.get(key),setItem:(key,value)=>session.set(key,value)};
+  vm.runInNewContext(source,{window,document,navigator,sessionStorage,URL,Date:Clock,AbortSignal,setTimeout,fetch:async(url,options)=>{
     requests.push({url,options});if(state.fail)throw Error('offline');return {ok:true,json:async()=>({version:state.version})};
   }});
   return {state,requests,replacements,cleaned,elements,document,async emit(target,name,event={}){
@@ -61,14 +63,14 @@ function harness(loaded=oldVersion,href='https://example.test/?view=overview#shi
   app=harness(null);app.state.version=newVersion;
   await app.emit('window','load');assert.equal(app.replacements.length,1,'legacy HTML without a version marker migrates automatically');
 
-  for(const protection of ['editing','focused','settings','cash']){
+  for(const protection of ['editing','focused','settings','cash','pairing','confirming']){
     app=harness();app.state.version=newVersion;
-    if(protection==='editing'||protection==='focused')app.state[protection]=true;
+    if(['editing','focused','pairing','confirming'].includes(protection))app.state[protection]=true;
     if(protection==='settings')app.elements.set('settingsSaveStatus',{textContent:'尚有未儲存變更'});
     if(protection==='cash')app.elements.set('cashAdjustmentAmount',{value:'-500'});
     await app.emit('window','load');assert.equal(app.replacements.length,0,protection+' must defer automatic reload');
     assert.ok(app.document.body.children.some(n=>n.className==='app-update-notice'),'explain a deferred update');
-    app.state.editing=false;app.state.focused=false;app.elements.delete('settingsSaveStatus');app.elements.delete('cashAdjustmentAmount');
+    app.state.editing=false;app.state.focused=false;app.state.pairing=false;app.state.confirming=false;app.elements.delete('settingsSaveStatus');app.elements.delete('cashAdjustmentAmount');
     await app.emit('document','focusout');assert.equal(app.replacements.length,1,'continue the pending update after editing ends');
   }
   app=harness();app.state.version=newVersion;app.state.fail=true;
@@ -79,6 +81,13 @@ function harness(loaded=oldVersion,href='https://example.test/?view=overview#shi
   await app.emit('window','load');assert.equal(app.replacements.length,0,'a persistently stale response cannot cause a reload loop');
   app.document.body.children.find(node=>node.className==='app-update-notice').children[1].fire('click');
   await app.emit('document','click');assert.deepEqual(app.replacements,['reload'],'an explicit update does not trigger a second navigation');
+  const session=new Map();
+  app=harness(oldVersion,'https://example.test/?_app='+newVersion,session);app.state.version=newVersion;
+  await app.emit('window','load');await app.emit('worker','message',{data:{type:'exposure-update-ready',version:newVersion}});
+  assert.deepEqual(app.replacements,['reload'],'a newly activated worker gets one automatic retry');
+  app=harness(oldVersion,'https://example.test/?_app='+newVersion,session);app.state.version=newVersion;
+  await app.emit('window','load');await app.emit('worker','message',{data:{type:'exposure-update-ready',version:newVersion}});
+  assert.equal(app.replacements.length,0,'worker notifications cannot create an across-reload loop');
   app=harness(newVersion,'https://example.test/?view=overview&_app='+newVersion+'#keep');
   assert.equal(new URL(app.cleaned[0]).searchParams.has('_app'),false);assert.equal(new URL(app.cleaned[0]).hash,'#keep');
 

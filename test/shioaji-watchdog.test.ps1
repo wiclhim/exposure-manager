@@ -7,11 +7,15 @@ $global:quoteWatchdogTest = @{}
 function Get-ScheduledTask { param($TaskName) [pscustomobject]@{State=$global:quoteWatchdogTest.taskState} }
 function Get-ScheduledTaskInfo { param($InputObject) [pscustomobject]@{LastRunTime=$global:quoteWatchdogTest.lastRun} }
 function Get-Item { param($LiteralPath,$ErrorAction) $global:quoteWatchdogTest.logFile }
-function Invoke-RestMethod { param($Uri,$TimeoutSec) $global:quoteWatchdogTest.snapshot }
+function Invoke-RestMethod { param($Uri,$TimeoutSec)
+    $global:quoteWatchdogTest.probes++
+    if($global:quoteWatchdogTest.transient -and $global:quoteWatchdogTest.probes -eq 1){throw 'temporary timeout'}
+    $global:quoteWatchdogTest.snapshot
+}
 function Add-Content { param($LiteralPath,$Value,$Encoding) $global:quoteWatchdogTest.messages += $Value }
 function Test-Path { param($LiteralPath,$PathType) $false }
 function Get-NetTCPConnection { param($LocalAddress,$LocalPort,$State,$ErrorAction) $global:quoteWatchdogTest.listener }
-function Get-CimInstance { param($ClassName,$Filter) [pscustomobject]@{Name='unrelated.exe';CommandLine='unrelated'} }
+function Get-CimInstance { param($ClassName,$Filter) $global:quoteWatchdogTest.owner }
 function Start-ScheduledTask { param($TaskName) $global:quoteWatchdogTest.starts++ }
 function Stop-ScheduledTask { param($InputObject) $global:quoteWatchdogTest.stops++ }
 function Stop-Process { param($Id) throw 'A test must never stop a process.' }
@@ -23,7 +27,7 @@ function Run-Case([string]$stamp, [bool]$available=$true, [bool]$fresh=$false, [
     $global:quoteWatchdogTest=@{
         taskState='Ready';lastRun=$now.LocalDateTime.AddHours(-1);logFile=$null
         snapshot=$(if($available){[pscustomobject]@{state=$state;quotes=@([pscustomobject]@{symbol='0050';quoteTime=$quoteStamp},[pscustomobject]@{symbol='IX0001';quoteTime=$quoteStamp})}}else{$null})
-        starts=0;stops=0;messages=@();listener=$null
+        starts=0;stops=0;messages=@();listener=$null;probes=0;transient=$false;owner=[pscustomobject]@{Name='unrelated.exe';CommandLine='unrelated'}
     }
     return $now
 }
@@ -34,6 +38,11 @@ function Assert-Starts([int]$expected,[string]$message) {
 
 $now=Run-Case '2026-11-30T17:00:00+08:00';Invoke-Case $now
 Assert-Starts 0 'After-hours closing quotes must not trigger a restart.'
+$now=Run-Case '2026-11-30T17:00:00+08:00';$global:quoteWatchdogTest.transient=$true;$global:quoteWatchdogTest.listener=[pscustomobject]@{OwningProcess=1234};Invoke-Case $now
+Assert-Starts 0 'One temporary HTTP timeout must not restart a healthy listening relay.'
+if($global:quoteWatchdogTest.probes -ne 2){throw 'Retry the local health request before stopping a listening worker.'}
+$now=Run-Case '2026-11-30T17:00:00+08:00' $false;$global:quoteWatchdogTest.listener=[pscustomobject]@{OwningProcess=1234};$global:quoteWatchdogTest.owner=$null;Invoke-Case $now
+Assert-Starts 1 'A process exiting between port inspection and identity lookup must not prevent recovery.'
 $now=Run-Case '2026-11-30T17:00:00+08:00' $false;Invoke-Case $now
 Assert-Starts 1 'A missing service must restart after hours.'
 $now=Run-Case '2026-11-29T12:00:00+08:00';Invoke-Case $now

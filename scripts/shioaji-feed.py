@@ -62,7 +62,7 @@ class QuoteFeed:
         self.quotes = {quote["symbol"]: quote for quote in previous_quotes}
         self.references = {}
         self.requests = Queue()
-        self.close_attempts = set()
+        self.close_attempts = {}
         self.last_health = None
         self.disconnected_since = None
 
@@ -125,7 +125,7 @@ class QuoteFeed:
         # Its reference is only valid for quotes from the contract's own update date.
         try:
             reference = float(contract.reference)
-            date = str(contract.update_date)
+            date = str(contract.update_date).strip().replace("/", "-")
         except (ValueError, TypeError, AttributeError, OverflowError):
             return
         if not isfinite(reference) or reference <= 0:
@@ -134,11 +134,11 @@ class QuoteFeed:
             self.references[contract.code] = {"symbol": contract.code, "date": date, "previousClose": reference}
             quote = self.quotes.get(contract.code)
             if quote and quote.get("date") == date and "previousClose" not in quote:
-                quote["previousClose"] = reference
+                self.quotes[contract.code] = {**quote, "previousClose": reference}
 
     def read(self, symbols):
         with self.lock:
-            new_symbols = [code for code in symbols if code not in self.asked]
+            new_symbols = list(dict.fromkeys(code for code in symbols if code not in self.asked))
             remaining = max(0, MAX_SYMBOLS - len(self.asked))
             for code in new_symbols[:remaining]:
                 self.asked.add(code)
@@ -158,7 +158,7 @@ class QuoteFeed:
 
     def needs_close(self, code, now):
         quote = self.quotes.get(code, {})
-        close = now.replace(hour=13, minute=30, second=0, microsecond=0)
+        close = now.replace(hour=13, minute=33 if code == INDEX else 30, second=0, microsecond=0)
         return quote.get("date") != now.date().isoformat() or quote.get("quoteTime", 0) < close.timestamp() * 1000
 
     def sync_close_if_needed(self, api, now=None):
@@ -169,10 +169,14 @@ class QuoteFeed:
         with self.lock:
             if self.state != "connected":
                 return
-            self.close_attempts = {item for item in self.close_attempts if item[0] == date}
+            self.close_attempts = {key: value for key, value in self.close_attempts.items() if key[0] == date}
             codes = sorted(code for code in self.asked if code != VIX and code not in self.unsupported
-                           and (date, code) not in self.close_attempts and self.needs_close(code, now))
-            self.close_attempts.update((date, code) for code in codes)
+                           and self.close_attempts.get((date, code), {}).get("count", 0) < 3
+                           and self.close_attempts.get((date, code), {}).get("retryAt", 0) <= now.timestamp()
+                           and self.needs_close(code, now))
+            for code in codes:
+                old = self.close_attempts.get((date, code), {})
+                self.close_attempts[(date, code)] = {"count": old.get("count", 0) + 1, "retryAt": now.timestamp() + 300}
         if not codes:
             return
         try:
@@ -211,8 +215,8 @@ class QuoteFeed:
             "closingPending": pending,
             "marketSession": "closed" if now.weekday() >= 5 or minute >= 13 * 60 + 40 else "open" if minute >= 9 * 60 else "before_open",
             "brokerDisconnectedAt": self.disconnected_since,
-            "quotes": [self.quotes[code] for code in symbols if code in self.quotes],
-            "references": [self.references[code] for code in symbols if code in self.references],
+            "quotes": [dict(self.quotes[code]) for code in symbols if code in self.quotes],
+            "references": [dict(self.references[code]) for code in symbols if code in self.references],
             "unsupported": [code for code in symbols if code in self.unsupported],
             "stream": True,
         }
@@ -392,6 +396,7 @@ def serve(keys):
                         market = {
                             **snapshot,
                             "quotes": [quote for quote in snapshot["quotes"] if quote["symbol"] in market_symbols],
+                            "references": [ref for ref in snapshot["references"] if ref["symbol"] in market_symbols],
                             "unsupported": [code for code in snapshot["unsupported"] if code in market_symbols],
                         }
                         snapshot = {**snapshot, "holdingsSync": True}

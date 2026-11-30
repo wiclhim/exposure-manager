@@ -1,5 +1,5 @@
 """Validate quote enrichment without brokerage login or network requests."""
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 import importlib.util
 from pathlib import Path
@@ -48,6 +48,11 @@ cache.seed_previous_close(SimpleNamespace(code="0050", reference=100, update_dat
 assert cache.quotes["0050"]["previousClose"] == 100
 cache.seed_previous_close(SimpleNamespace(code="0050", reference=90, update_date="2026-11-27"))
 assert cache.quotes["0050"]["previousClose"] == 100, "keep the reference already received with the quote"
+saved_snapshot=cache.snapshot(["0050"])
+cache.seed_previous_close(SimpleNamespace(code="0050", reference=95, update_date="2026/11/27"))
+assert cache.references["0050"]["date"]=="2026-11-27"
+assert saved_snapshot["references"][0]["previousClose"]==90, "snapshots must not share mutable references with the feed"
+dedup=relay.QuoteFeed();dedup.read(["0050","0050",relay.INDEX,relay.INDEX]);assert dedup.requests.qsize()==2
 print("PASS: signed and flat tick changes, invalid fields, simulated and stale ticks, and same-date cached contract references")
 
 live = relay.QuoteFeed()
@@ -94,5 +99,13 @@ def unavailable(contracts,timeout):
     raise RuntimeError("test")
 missing_api=SimpleNamespace(contracts=api.contracts,snapshots=unavailable)
 missing.sync_close_if_needed(missing_api,evening);missing.sync_close_if_needed(missing_api,evening)
-assert len(failed)==1, "failed closing fetches are bounded to once per symbol per day"
+assert len(failed)==1, "failed closing fetches must wait before retrying"
+for minutes in (5,10,15,20): missing.sync_close_if_needed(missing_api,evening+timedelta(minutes=minutes))
+assert len(failed)==3, "closing retries remain bounded to three per symbol per day"
+retry=relay.QuoteFeed();retry.read(["0050"]);retry.set_state("connected")
+retry.sync_close_if_needed(missing_api,evening)
+retry.sync_close_if_needed(api,evening+timedelta(minutes=5));assert not retry.needs_close("0050",evening)
+index_only=relay.QuoteFeed();index_only.read([relay.INDEX]);index_only.set_state("connected")
+index_only.quotes[relay.INDEX]={"symbol":relay.INDEX,"price":110,"date":"2026-11-30","quoteTime":int(close_time.replace(minute=30,second=5).timestamp()*1000)}
+assert index_only.needs_close(relay.INDEX,evening), "a 13:30 index quote is not the final 13:33 close"
 print("PASS: per-symbol freshness, broker state/re-subscription and bounded missing-close recovery")

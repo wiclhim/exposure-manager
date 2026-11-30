@@ -13,11 +13,11 @@
   const $=id=>document.getElementById(id),fmt=value=>value==null?'—':Number(value).toFixed(2),escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmtIndex=value=>value.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
   const staleDate=date=>Date.now()-Date.parse(date+'T00:00:00+08:00')>7*86400000;
+  const freshThrough=date=>[date,config.verifiedThrough].filter(Boolean).sort().at(-1);
   function save(){localStorage.setItem(KEY,JSON.stringify(config));}
   function adviceFor(rows){
     const current=Number(window.exposureRiskBridge?.getTarget()??1),base=Number(config.baseline??1.3);
-    const appliedIndex=rows.findIndex(row=>row.date===config.appliedDate);
-    const daysSinceApplied=appliedIndex>=0?rows.length-1-appliedIndex:Infinity;
+    const daysSinceApplied=MarketQuotes.tradingDaysSince(rows,config.appliedDate);
     const execution=config.execution==='fastDown'?'fastDown':'gradual',model=config.model||'recovery';
     const advice=RiskPolicy.recommendation(rows,base,current,model,execution,daysSinceApplied,config.overheatEnabled!==false);
     return {current,base,daysSinceApplied,execution,model,advice};
@@ -30,13 +30,13 @@
     reading.hidden=!quote||shownAsClose||Boolean(last&&quote.date<last.date);
     if(!reading.hidden) reading.textContent=`永豐最新指數 ${fmtIndex(quote.price)} 點 · ${quote.time}`;
     const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
-    preview.hidden=reading.hidden||!last||staleDate(last.date)||quote.date!==today||quote.date<=last.date;
+    preview.hidden=reading.hidden||!last||staleDate(freshThrough(last.date))||quote.date!==today||quote.date<=last.date;
     if(preview.hidden)return;
     if(!liveBar){
       preview.textContent='等待永豐提供當日高低點，收盤建議以已確認日線為準。';
       return;
     }
-    if(last.date < MarketQuotes.previousWeekday(liveBar.date)){
+    if(!MarketQuotes.historyCovered(last.date,liveBar.date,config.verifiedThrough)){
       preview.textContent='歷史日線待補齊，收盤建議以最後一筆完整資料為準。';
       return;
     }
@@ -69,10 +69,10 @@
     const data=history.filter(row=>row.date>=from);
     const source=latest.quoteTime?'永豐 Shioaji 收盤報價':'臺灣證券交易所收盤日線';
     $('indexSignalsStatus').textContent=`${latest.date} 已收盤 · 臺灣加權指數 ${fmtIndex(latest.close)} 點 · ${source}`;
-    if(data.length<70){
+    if(data.length<200){
       signalRows=null;
       window.dispatchEvent(new CustomEvent('exposure-index-data',{detail:data}));
-      $('indexSignalsContent').textContent='近一年日線少於 70 筆，暫停計算 Beta 建議。';
+      $('indexSignalsContent').textContent='近一年日線少於 MA200 所需的 200 筆，正在等待補齊，暫停計算 Beta 建議。';
       $('betaHeatComparison').textContent='';
       renderLive();
       return;
@@ -81,7 +81,7 @@
     const all=RiskPolicy.decorate(IndexRisk.calculate(data)),last=all.at(-1),rows=all.slice(-range);
     signalRows=all;
     const {current,base,daysSinceApplied,execution,model,advice}=adviceFor(all);
-    const stale=staleDate(last.date),cooldown=advice.cooldown;
+    const stale=staleDate(freshThrough(last.date)),cooldown=advice.cooldown;
     const heat=advice.heat,heatActive=advice.overheatEnabled&&heat.level>0,repair=model==='recovery'&&last.repair&&last.drawdown>-20;
     const state=heatActive?'高檔轉弱防守':advice.multiplier<1?'趨勢防守中':repair?'低檔修復中':heat.hot||heat.raw?'過熱觀察中':'趨勢平穩';
     const action=advice.direction==='hold'?'維持目標':advice.direction==='decrease'?'建議降低目標':'建議提高目標';
@@ -98,7 +98,7 @@
         <p class="beta-reasons">${reasons}</p>
         <div class="beta-signal-states"><div><span>${model==='legacy'?'原始防守':'趨勢防守'}</span><strong>${advice.stage} / 3 級</strong></div><div><span>高檔防守</span><strong>${advice.overheatEnabled?heat.level+' / 2 級':'已關閉'}</strong></div><div><span>低檔修復</span><strong>${model!=='recovery'?'未啟用':repair?'條件符合':'等待轉強'}</strong></div></div>
         <p class="beta-action-note">${actionText}</p>
-        <button class="primary-button" id="indexApplyBeta" ${stale||cooldown||Math.abs(current-advice.next)<.005?'disabled':''}>採用收盤建議 Beta ${fmt(advice.next)}</button>
+        <button class="primary-button" id="indexApplyBeta" ${stale||!advice.canApply?'disabled':''}>採用收盤建議 Beta ${fmt(advice.next)}</button>
         <p class="beta-note" role="status">${notice}</p>
       </section>
       <p class="beta-note beta-trial-note">趨勢、高檔與低檔訊號已合併；兩種防守取較低上限。試行規則可能增加交易、錯過漲幅，歷史比較未證明一定更好。</p>
@@ -128,33 +128,37 @@
     $('indexPolicyModel').value=model;
     $('indexPolicyModel').addEventListener('change',e=>{config.model=e.target.value;save();render();});
     $('indexBaseline').addEventListener('change',e=>{const v=Number(e.target.value);if(Number.isFinite(v)&&v>=0&&v<=5){config.baseline=v;save();render();}});
-    $('indexApplyBeta').addEventListener('click',()=>{if(stale||cooldown)return;config.baseline=base;window.exposureRiskBridge.setTarget(advice.next);config.appliedDate=last.date;save();render();});
+    $('indexApplyBeta').addEventListener('click',()=>{if(stale||!advice.canApply)return;config.baseline=base;config.appliedDate=last.date;save();window.exposureRiskBridge.setTarget(advice.next);render();});
   }
   function saveClosingBar(){
     const last=historyStore.read().at(-1);
-    if(!closingBar || !last || closingBar.date<last.date || last.date<MarketQuotes.previousWeekday(closingBar.date)) return false;
-    if(closingBar.date===last.date && closingBar.quoteTime<=(last.quoteTime??0)) return false;
+    if(!closingBar || !last || closingBar.date<last.date || !MarketQuotes.historyCovered(last.date,closingBar.date,config.verifiedThrough)) return false;
+    if(closingBar.date===last.date && (!last.quoteTime || closingBar.quoteTime<=last.quoteTime)) return false;
     historyStore.merge([closingBar]);
     return true;
   }
   function refreshCloseIfDue(){
     const last=historyStore.read().at(-1);
-    if(!last||document.hidden)return;
-    if(last.date>=MarketQuotes.expectedClosingDay())return;
-    const retry=live?.date>last.date?300000:3600000;
+    if(document.hidden)return;
+    if(!last){if(Date.now()-lastFetch>=300000)void refresh();return;}
+    const rows=historyStore.read(),provisional=Boolean(last.quoteTime);
+    if(rows.length>=200&&!provisional&&last.date>=MarketQuotes.expectedClosingDay())return;
+    if(provisional&&MarketQuotes.historyRefreshAfter(rows)>=MarketQuotes.expectedClosingDay())return;
+    const retry=rows.length<200||provisional||live?.date>last.date?300000:3600000;
     if(Date.now()-lastFetch>=retry)void refresh();
   }
   async function refresh(){
     if(loading)return;
     loading=true;
     $('indexSignalsRefresh').disabled=true;
-    const version=historyVersion, after=historyStore.read().at(-1)?.date;
+    const version=historyVersion, after=MarketQuotes.historyRefreshAfter(historyStore.read());
     try{
       lastFetch=Date.now();
       const path=after?'/api/index-signals?'+new URLSearchParams({after}):'/api/index-signals';
       const response=await fetch(path),data=await response.json();
       if(version!==historyVersion)return;
       if(!response.ok||!Array.isArray(data.data))throw new Error(data.error||'讀取失敗');
+      if(IndexRisk.validDate(data.coveredThrough)){config.verifiedThrough=data.coveredThrough;save();}
       if(data.data.length)historyStore.merge(data.data);
       saveClosingBar();
       render();
@@ -181,11 +185,13 @@
     renderLive();
   });
   document.addEventListener('visibilitychange',refreshCloseIfDue);
+  window.addEventListener('online',()=>{lastFetch=0;refreshCloseIfDue();});
   setInterval(refreshCloseIfDue,300000);
   window.addEventListener('exposure-target-changed',render);
   window.addEventListener('exposure-overheat-report-ready',()=>{if(historyStore.read().length)render();});
   window.addEventListener('exposure-market-history-changed',()=>{
     historyVersion++;
+    delete config.verifiedThrough;lastFetch=0;save();
     render();
   });
   if(!historyStore.read().length){

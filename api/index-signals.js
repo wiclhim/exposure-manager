@@ -47,6 +47,10 @@ module.exports = async function handler(req, res) {
     end.setUTCDate(end.getUTCDate() - 1);
   }
   const to = end.toISOString().slice(0, 10);
+  // A successful query before today's publication does not confirm a holiday.
+  const priorDay = new Date(taipei);
+  priorDay.setUTCDate(priorDay.getUTCDate() - 1);
+  const coveredThrough = [to, priorDay.toISOString().slice(0, 10)].sort()[0];
   const start = new Date(end);
   start.setUTCDate(start.getUTCDate() - 364);
   const from = start.toISOString().slice(0, 10);
@@ -65,7 +69,7 @@ module.exports = async function handler(req, res) {
     if (!after && rows.length < 200) throw new Error('近一年有效交易日不足，暫停計算指標');
     const hasTodayClose = rows.some(row => row.date === today);
     res.setHeader('Cache-Control', hasTodayClose ? 's-maxage=3600' : 's-maxage=300');
-    return res.status(200).json({ symbol: 'IX0001', name: '臺灣加權指數', source: '臺灣證券交易所收盤日線', fetchedAt: now.toISOString(), data: after ? rows : calculate(rows) });
+    return res.status(200).json({ symbol: 'IX0001', name: '臺灣加權指數', source: '臺灣證券交易所收盤日線', fetchedAt: now.toISOString(), coveredThrough, data: after ? rows : calculate(rows) });
   } catch (error) {
     res.setHeader('Cache-Control', 'no-store');
     return res.status(502).json({ error: error.message });

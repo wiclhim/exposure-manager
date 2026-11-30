@@ -4,10 +4,12 @@
   const loadedVersion=document.querySelector('meta[name="app-version"]')?.content||'legacy';
   let pendingVersion=null,checking=false,reloading=false,lastCheck=-Infinity;
   let notice=null;
+  let workerVersion=null;
+  const workerRetryKey='exposureWorkerUpdateRetry.v1';
   const versionPattern=/^[a-f0-9]{20}$/;
   function canReload() {
     const active=document.activeElement;
-    return !document.hidden&&!document.querySelector('.modal-backdrop.open,dialog[open]')
+    return !document.hidden&&!document.querySelector('.modal-backdrop.open,dialog[open],#pairNgrokBtn:disabled,#pairShioajiBtn:disabled,[data-rbconfirm]')
       &&!active?.matches('input,textarea,select,[contenteditable="true"]')
       &&!document.getElementById('settingsSaveStatus')?.textContent.includes('尚有未儲存')
       &&!document.getElementById('cashAdjustmentAmount')?.value.trim();
@@ -29,7 +31,16 @@
     if(!pendingVersion||document.hidden||reloading)return;
     if(!canReload()){showNotice('有新版可用，完成編輯後會自動更新。');return;}
     const url=new URL(window.location.href);
-    if(url.searchParams.get('_app')===pendingVersion){showNotice('新版尚未載入完成，請稍後再更新。');return;}
+    if(url.searchParams.get('_app')===pendingVersion){
+      if(workerVersion===pendingVersion){
+        try{
+          if(sessionStorage.getItem(workerRetryKey)!==pendingVersion){
+            sessionStorage.setItem(workerRetryKey,pendingVersion);reloading=true;window.location.reload();return;
+          }
+        }catch{}
+      }
+      showNotice('新版尚未載入完成，請稍後再更新。');return;
+    }
     reloading=true;url.searchParams.set('_app',pendingVersion);window.location.replace(url.href);
   }
   async function checkVersion(force=false) {
@@ -58,8 +69,9 @@
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkVersion();});
   for(const event of ['focusout','submit','click'])document.addEventListener(event,()=>{if(pendingVersion)setTimeout(applyUpdate,0);});
   navigator.serviceWorker?.addEventListener('message',event=>{
-    if(event.data?.type==='exposure-update-ready')void checkVersion(true);
+    if(event.data?.type==='exposure-update-ready'){workerVersion=event.data.version;void checkVersion(true);}
   });
+  window.addEventListener('exposure-operation-complete',()=>{if(pendingVersion)setTimeout(applyUpdate,0);});
   void Promise.resolve().then(()=>checkVersion());
 })();
 

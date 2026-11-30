@@ -1,17 +1,17 @@
 /* Existing application behavior lives in the legacy layer; this layer owns the
    approved mist white, wine red and muted gold visual system. */
-@import url('/install.css?v=837e525f5ebf97baae17') layer(legacy);
-@import url('/styles.css?v=837e525f5ebf97baae17') layer(legacy);
-@import url('/settings.css?v=837e525f5ebf97baae17') layer(legacy);
-@import url('/rebalance.css?v=837e525f5ebf97baae17') layer(legacy);
-@import url('/beta-card.css?v=837e525f5ebf97baae17') layer(legacy);
-@import url('/rebalance-display.css?v=837e525f5ebf97baae17') layer(legacy);
-@import url('/rebalance-display-final.css?v=837e525f5ebf97baae17') layer(legacy);
-@import url('/page-colors.css?v=837e525f5ebf97baae17') layer(legacy);
-@import url('/index-signals.css?v=837e525f5ebf97baae17') layer(legacy);
-@import url('/overheat.css?v=837e525f5ebf97baae17') layer(legacy);
-@import url('/margin.css?v=837e525f5ebf97baae17') layer(legacy);
-@import url('/mobile-layout.css?v=837e525f5ebf97baae17') layer(legacy);
+@import url('/install.css?v=208851f4619c09a648e4') layer(legacy);
+@import url('/styles.css?v=208851f4619c09a648e4') layer(legacy);
+@import url('/settings.css?v=208851f4619c09a648e4') layer(legacy);
+@import url('/rebalance.css?v=208851f4619c09a648e4') layer(legacy);
+@import url('/beta-card.css?v=208851f4619c09a648e4') layer(legacy);
+@import url('/rebalance-display.css?v=208851f4619c09a648e4') layer(legacy);
+@import url('/rebalance-display-final.css?v=208851f4619c09a648e4') layer(legacy);
+@import url('/page-colors.css?v=208851f4619c09a648e4') layer(legacy);
+@import url('/index-signals.css?v=208851f4619c09a648e4') layer(legacy);
+@import url('/overheat.css?v=208851f4619c09a648e4') layer(legacy);
+@import url('/margin.css?v=208851f4619c09a648e4') layer(legacy);
+@import url('/mobile-layout.css?v=208851f4619c09a648e4') layer(legacy);
 
 :root {
   --paper:#f3f5f6; --white:#fff; --ink:#25313a; --muted:#64717b;
@@ -535,3 +535,4 @@ input[type=checkbox],input[type=radio] { accent-color:var(--accent); }
 @media(prefers-reduced-motion:reduce) {
   *,*:before,*:after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
 }
+.status-dot.warn { background:var(--gold); box-shadow:0 0 0 3px #9b7b4818; }
