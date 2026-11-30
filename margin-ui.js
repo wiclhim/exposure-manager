@@ -1,7 +1,7 @@
 (()=>{'use strict';
   const historyStore=window.exposureMarginHistory;
   const legacyCacheKey='exposureMarginCache.v3';
-  let payload=null,range=60,mobile=window.matchMedia('(max-width:640px)').matches,historyVersion=0;
+  let payload=null,range=60,mobile=window.matchMedia('(max-width:640px)').matches,historyVersion=0,refreshing=false,nextRefresh=0;
   const panel=document.createElement('article');panel.className='panel margin-panel';
   panel.innerHTML='<div class="panel-top"><div><div class="section-label">TAIEX · MARGIN BALANCE</div><h2>上市櫃融資水位</h2></div><button type="button" class="secondary-button small" id="marginRefresh">更新融資</button></div><p id="marginStatus" role="status">正在取得證交所盤後資料…</p><div id="marginContent"></div><p class="margin-note">融資餘額為上市與上櫃同日金額合計。任一市場缺資料時，該日留白。融資維持率採 FinLab 的上市櫃估算數列。</p><small>資料來源：<a href="https://www.twse.com.tw/zh/trading/margin/mi-margn.html" target="_blank" rel="noopener noreferrer">證交所信用交易統計</a>、<a href="https://www.tpex.org.tw/zh-tw/market-infomation.html" target="_blank" rel="noopener noreferrer">櫃買中心</a>、<a href="https://www.twse.com.tw/zh/trading/historical/mi-index.html" target="_blank" rel="noopener noreferrer">證交所收盤行情</a>、<a href="https://finlab.finance/tools/margin-maintenance-ratio" target="_blank" rel="noopener noreferrer">FinLab 融資維持率</a> · 僅供觀察，不更動 Beta 規則。</small>';
   document.querySelector('.index-price-panel').insertAdjacentElement('afterend',panel);
@@ -147,28 +147,34 @@
   }
   async function refresh(version){
     try{
-      const response=await fetch('/api/margin?v=6'),data=await response.json();
+      const response=await fetch('/api/margin?v=6',{signal:AbortSignal.timeout(32000)}),data=await response.json();
       if(version!==historyVersion)return;
       if(!response.ok||data.version!==6||!Array.isArray(data.data)||data.data.length<2)throw new Error('融資資料暫時無法取得');
       renderMargin(historyStore.mergeMargin(data.data),data);
+      return true;
     }catch{
       if(version!==historyVersion)return;
       if(payload){render();$('marginStatus').textContent+=' · 本次更新失敗，保留上次資料';}
       else{$('marginStatus').textContent='融資資料暫時無法取得，請稍後按「更新資料」重試。';$('marginContent').textContent='';}
+      return false;
     }
   }
   async function refreshCharts(force = false) {
+    if(refreshing||document.hidden||(!force&&Date.now()<nextRefresh))return;
     const button = $('marginRefresh');
     const version=historyVersion, due=MarketQuotes.expectedClosingDay();
     const latestMargin=payload?.data.at(-1);
     const updateMargin=force||!latestMargin||latestMargin.date<due||latestMargin.balance==null||latestMargin.financingRate==null||!MarginData.annualHigh(payload.data).complete;
     const updateVix=force||vixData.length<120||vixData.at(-1).date<due;
     if(!updateMargin&&!updateVix)return;
-    button.disabled = true;
+    refreshing=true;button.disabled = true;
     try {
-      await Promise.all([updateMargin?refresh(version):null,updateVix?refreshVix(version):null]);
+      const [success]=await Promise.all([updateMargin?refresh(version):true,updateVix?refreshVix(version):null]);
+      const latest=payload?.data.at(-1);
+      const incomplete=!success||!latest||latest.date<due||latest.balance==null||latest.financingRate==null||payload?.historyIncomplete||!MarginData.annualHigh(payload.data).complete;
+      nextRefresh=Date.now()+(incomplete?300000:3600000);
     }
-    finally { button.disabled = false; }
+    finally { refreshing=false;button.disabled = false; }
   }
   panel.addEventListener('click',e=>{const button=e.target.closest('[data-margin-days]');if(button){range=Number(button.dataset.marginDays);render();renderVix();}const point=e.target.closest('[data-margin-point]');if(point)inspect(Number(point.dataset.marginPoint));});
   panel.addEventListener('pointermove',e=>{const point=e.target.closest('[data-margin-point]');if(point)inspect(Number(point.dataset.marginPoint));});
@@ -179,6 +185,9 @@
   vix.addEventListener('click', selectVixPoint);
   vix.addEventListener('pointermove', selectVixPoint);
   $('marginRefresh').addEventListener('click',()=>refreshCharts(true));
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshCharts();});
+  window.addEventListener('online',()=>{nextRefresh=0;void refreshCharts();});
+  setInterval(()=>{if(!document.hidden)void refreshCharts();},300000);
   window.matchMedia('(max-width:640px)').addEventListener('change',e=>{mobile=e.matches;render();renderVix();});
   function showSavedHistory() {
     vixFailed=false;

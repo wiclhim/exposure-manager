@@ -161,6 +161,41 @@ function response(){return{headers:{},code:200,setHeader(k,v){this.headers[k]=v;
     const g=response();await daily({method:'GET'},g);
     assert.equal(g.body.otcError,false);
     assert.equal(g.body.data.at(-1).otcBalance,1479.00231,'daily report uses current balance in thousands');
+    for(const failure of ['timeout','http503']){
+      let latestAttempts=0;
+      global.fetch=async url=>{
+        const u=new URL(url);
+        if(u.hostname==='www.twse.com.tw'&&!u.searchParams.has('date')&&++latestAttempts===1){
+          if(failure==='http503')return {ok:false,status:503};
+          throw new DOMException('slow upstream','TimeoutError');
+        }
+        return good(url);
+      };
+      const retried=response();await handler()({method:'GET'},retried);
+      assert.equal(retried.code,200);assert.equal(retried.body.data.at(-1).date,lastIso);
+      assert.equal(latestAttempts,2,'a transient latest-page failure retries once without losing the new date');
+    }
+    let unavailableAttempts=0;
+    global.fetch=async url=>{if(new URL(url).hostname==='www.twse.com.tw'){unavailableAttempts++;throw new DOMException('offline','TimeoutError')}return good(url)};
+    const unavailable=response();await handler()({method:'GET'},unavailable);
+    assert.equal(unavailable.code,502);assert.equal(unavailableAttempts,2,'retries must remain bounded');
+    const originalNow=Date.now,start=originalNow();let clock=start;
+    try{
+      Date.now=()=>clock;
+      global.fetch=async url=>{
+        const u=new URL(url);
+        if(u.hostname==='www.twse.com.tw'){
+          const cost=u.searchParams.has('date')?4000:9000;
+          if(clock+cost>start+24000){clock=start+24000;throw new DOMException('history budget exhausted','TimeoutError')}
+          clock+=cost;
+        }
+        return good(url);
+      };
+      const limited=response();await handler()({method:'GET'},limited);
+      assert.equal(limited.code,200);assert.equal(limited.body.historyIncomplete,true);
+      assert.equal(limited.body.data.at(-1).date,lastIso,'optional backfill cannot discard valid latest balances');
+      assert(clock-start<=24000,'TWSE work leaves time for the remaining response flow');
+    }finally{Date.now=originalNow;}
   }finally{global.fetch=original;financingSource.load=originalLoad;}
   console.log('PASS: margin units, date alignment, annual coverage and high, backup markers, pagination, concurrent caching and partial outages');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -42,16 +42,32 @@ async function loadOtcDaily(date) {
   const amount=String(total?.[6]).replaceAll(',','');
   return /^\d+$/.test(amount)?[{date,marginBalance:Number(amount)/100000}]:[];
 }
-async function fetchTrend(name,date){
+async function fetchTrend(name,date,deadline){
   const params=new URLSearchParams({response:'json',days:'60'});if(date)params.set('date',date);
-  const response=await fetch(`https://www.twse.com.tw/rwd/zh/marginTrading/${name}?${params}`,{signal:AbortSignal.timeout(5000)});
-  if(!response.ok)throw new Error('證交所服務暫時無法連線');
-  const body=await response.json();
-  if(body.stat!=='OK'||!Array.isArray(body.data))throw new Error('證交所暫無完整資料');
-  return body;
+  const attempts=date?1:2;
+  for(let attempt=1;attempt<=attempts;attempt++){
+    const remaining=deadline-Date.now();
+    if(remaining<=0)throw new Error('融資歷史補查時間已滿');
+    try{
+      const response=await fetch(`https://www.twse.com.tw/rwd/zh/marginTrading/${name}?${params}`,{signal:AbortSignal.timeout(Math.min(date?4000:10000,remaining))});
+      if(!response.ok){
+        const error=new Error('證交所服務暫時無法連線');error.status=response.status;
+        error.retryable=response.status===429||response.status>=500;throw error;
+      }
+      const body=await response.json();
+      if(body.stat!=='OK'||!Array.isArray(body.data))throw new Error('證交所暫無完整資料');
+      return body;
+    }catch(error){
+      const retryable=error.retryable||['TimeoutError','AbortError','TypeError'].includes(error.name);
+      console.warn('margin-source-failure',JSON.stringify({source:'TWSE',stage:date?'history':'latest',date,attempt,kind:error.name,status:error.status,code:error.cause?.code}));
+      if(!retryable||attempt===attempts||Date.now()>=deadline)throw error;
+    }
+  }
 }
 async function loadTrend(name){
-  const latest=await fetchTrend(name);
+  // Leave time for optional OTC fallbacks within the function's 30-second limit.
+  const deadline=Date.now()+24000;
+  const latest=await fetchTrend(name,undefined,deadline);
   let data=latest.data,historyIncomplete=false;
   const last=data.map(row=>String(row.date)).sort().at(-1);
   if(!/^\d{8}$/.test(last))throw Error('Invalid trend date');
@@ -64,7 +80,7 @@ async function loadTrend(name){
     if(!/^\d{8}$/.test(first))throw Error('Invalid trend date');
     const day=new Date(`${first.slice(0,4)}-${first.slice(4,6)}-${first.slice(6,8)}T00:00:00Z`);day.setUTCDate(day.getUTCDate()-1);
     try{
-      const older=await fetchTrend(name,day.toISOString().slice(0,10).replaceAll('-',''));
+      const older=await fetchTrend(name,day.toISOString().slice(0,10).replaceAll('-',''),deadline);
       if(!older.data.some(row=>String(row.date)<first))throw Error('History did not advance');
       const merged=new Map([...older.data.filter(r=>String(r.date)<first),...data].map(row=>[row.date,row]));
       data=[...merged.values()].sort((a,b)=>String(a.date).localeCompare(String(b.date)));
@@ -119,7 +135,8 @@ module.exports=async function(req,res){
     }
     res.setHeader('Cache-Control',`s-maxage=${cached.ttl}, stale-while-revalidate=3600`);
     return res.status(200).json(cached.payload);
-  }catch{
+  }catch(error){
+    console.error('margin-update-failed',JSON.stringify({kind:error.name,code:error.cause?.code,message:error.message}));
     res.setHeader('Cache-Control','no-store');
     return res.status(502).json({error:'融資資料暫時無法取得，請稍後重試。'});
   }
