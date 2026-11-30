@@ -1,6 +1,8 @@
 const assert=require('node:assert/strict');
 const {normalize,summary,addOtcBalance,normalizeMaintenance,combine,segments,mergeHistory,annualHigh}=require('../margin-data');
 const financingSource=require('../financing-maintenance');
+const todayQuery=new Date(Date.now()+8*3600000).toISOString().slice(0,10).replaceAll('-','');
+const historicalQuery=url=>{const date=new URL(url).searchParams.get('date');return date&&date!==todayQuery;};
 const financingFixture={as_of:'2026-11-18',series:{d:['2026-11-17','2026-11-18'],v:[1.5228,1.5441]}};
 assert.deepEqual(financingSource.normalize(financingFixture),[
   {date:'2026-11-17',financingRate:152.28,financingSource:'FinLab'},
@@ -98,7 +100,7 @@ function response(){return{headers:{},code:200,setHeader(k,v){this.headers[k]=v;
   const good=async url=>{
     count++;const u=new URL(url);
     if(u.hostname==='www.tpex.org.tw')return {ok:true,json:async()=>({stat:'ok',trend:currentOtc})};
-    const source=balanceSource,date=u.searchParams.get('date');
+    const source=balanceSource,rawDate=u.searchParams.get('date'),date=rawDate===todayQuery?null:rawDate;
     assert.equal(u.searchParams.get('days'),'60');assert.equal(u.hostname,'www.twse.com.tw');
     if(date)assert(pageAnchors.has(date),'pagination anchors move backward before each page');
     return {ok:true,json:async()=>({stat:'OK',data:(date?source.filter(r=>r.date<=date):source).slice(-60)})};
@@ -129,7 +131,7 @@ function response(){return{headers:{},code:200,setHeader(k,v){this.headers[k]=v;
     assert.equal(annualHigh(annualApi.body.data).complete,true);
     assert.equal(annualHigh(annualApi.body.data).distance,0,'a new annual high has zero drawdown');
     currentOtc=otcSource;
-    const backfill=handler();global.fetch=async url=>{if(url.includes('MI_MARGN_TREND')&&new URL(url).searchParams.has('date'))throw Error('older history unavailable');return good(url);};
+    const backfill=handler();global.fetch=async url=>{if(url.includes('MI_MARGN_TREND')&&historicalQuery(url))throw Error('older history unavailable');return good(url);};
     const d=response();await backfill({method:'GET'},d);assert.equal(d.code,200);assert.equal(d.body.data.length,60);assert.equal(d.body.historyIncomplete,true);assert(d.headers['Cache-Control'].includes('s-maxage=300'));
     const noOtc=handler();global.fetch=async url=>{if(new URL(url).hostname.endsWith('.tpex.org.tw'))throw Error('OTC offline');return good(url);};
     const e=response();await noOtc({method:'GET'},e);assert.equal(e.code,200);assert.equal(e.body.otcError,true);
@@ -165,7 +167,7 @@ function response(){return{headers:{},code:200,setHeader(k,v){this.headers[k]=v;
       let latestAttempts=0;
       global.fetch=async url=>{
         const u=new URL(url);
-        if(u.hostname==='www.twse.com.tw'&&!u.searchParams.has('date')&&++latestAttempts===1){
+        if(u.hostname==='www.twse.com.tw'&&!historicalQuery(url)&&++latestAttempts===1){
           if(failure==='http503')return {ok:false,status:503};
           throw new DOMException('slow upstream','TimeoutError');
         }
@@ -185,7 +187,7 @@ function response(){return{headers:{},code:200,setHeader(k,v){this.headers[k]=v;
       global.fetch=async url=>{
         const u=new URL(url);
         if(u.hostname==='www.twse.com.tw'){
-          const cost=u.searchParams.has('date')?4000:9000;
+          const cost=historicalQuery(url)?4000:9000;
           if(clock+cost>start+24000){clock=start+24000;throw new DOMException('history budget exhausted','TimeoutError')}
           clock+=cost;
         }

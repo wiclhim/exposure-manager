@@ -46,10 +46,13 @@ async function fetchTrend(name,date,deadline){
   const params=new URLSearchParams({response:'json',days:'60'});if(date)params.set('date',date);
   const attempts=date?1:2;
   for(let attempt=1;attempt<=attempts;attempt++){
+    const query=new URLSearchParams(params);
+    // Explicit Taipei dates avoid depending on a stuck default "latest" route.
+    if(!date&&attempt===1)query.set('date',new Date(Date.now()+8*3600000).toISOString().slice(0,10).replaceAll('-',''));
     const remaining=deadline-Date.now();
     if(remaining<=0)throw new Error('融資歷史補查時間已滿');
     try{
-      const response=await fetch(`https://www.twse.com.tw/rwd/zh/marginTrading/${name}?${params}`,{signal:AbortSignal.timeout(Math.min(date?4000:10000,remaining))});
+      const response=await fetch(`https://www.twse.com.tw/rwd/zh/marginTrading/${name}?${query}`,{signal:AbortSignal.timeout(Math.min(date?4000:10000,remaining))});
       if(!response.ok){
         const error=new Error('證交所服務暫時無法連線');error.status=response.status;
         error.retryable=response.status===429||response.status>=500;throw error;
@@ -59,7 +62,7 @@ async function fetchTrend(name,date,deadline){
       return body;
     }catch(error){
       const retryable=error.retryable||['TimeoutError','AbortError','TypeError'].includes(error.name);
-      console.warn('margin-source-failure',JSON.stringify({source:'TWSE',stage:date?'history':'latest',date,attempt,kind:error.name,status:error.status,code:error.cause?.code}));
+      console.warn('margin-source-failure',JSON.stringify({source:'TWSE',stage:date?'history':'latest',date:query.get('date'),attempt,kind:error.name,status:error.status,code:error.cause?.code}));
       if(!retryable||attempt===attempts||Date.now()>=deadline)throw error;
     }
   }
