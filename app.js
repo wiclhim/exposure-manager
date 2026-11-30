@@ -28,8 +28,8 @@
   const quoteOrigin = () => activeQuoteOrigin || preferredQuoteOrigin();
   const quoteConnectionName = origin => origin === SHIOAJI_NGROK ? 'ngrok' : origin === SHIOAJI_LOCAL ? '本機' : 'Tailscale';
   const ngrokHeaders = token => ({ Authorization: 'Bearer ' + token, 'ngrok-skip-browser-warning': '1' });
-  const delayedQuoteStatus = '已連線 · 永豐報價延遲，顯示最後報價';
   let shioajiStatus = '';
+  let shioajiQuoteDelayed = false;
   let toastTimer = null;
   let currentPage = 'overview';
   let marketRangeMonths = 1;
@@ -455,7 +455,7 @@
   }
   function updateApiStatusUi() {
     const ready = shioajiStatus.startsWith('已連線');
-    const delayed = shioajiStatus.startsWith(delayedQuoteStatus);
+    const delayed = ready && shioajiQuoteDelayed;
     const status = shioajiStatus || '請按 ⟳ 連線永豐行情';
     $('marketStatusText').textContent = status;
     $('shioajiModeText').textContent = status;
@@ -515,7 +515,8 @@
     return {
       quotes: normalizedShioajiQuotes(body, symbols),
       stream: body.stream === true,
-      delayed: body.marketStale === true || body.state === 'reconnecting'
+      state: body.state,marketStale:body.marketStale===true,
+      marketSession:body.marketSession,closingPending:body.closingPending===true
     };
   }
   async function pairNgrokQuotes() {
@@ -584,14 +585,16 @@
     updateApiStatusUi();
     void refreshQuotes(true);
   }
-  function showQuoteStatus(status, origin) {
+  function showQuoteStatus(status, origin, delayed=false) {
     const text = status + ' · ' + quoteConnectionName(origin);
-    if (shioajiStatus === text) return;
+    if (shioajiStatus === text && shioajiQuoteDelayed===delayed) return;
     shioajiStatus = text;
+    shioajiQuoteDelayed = delayed;
     $('footerUpdated').textContent = text;
     updateApiStatusUi();
   }
-  function applyShioajiQuotes({ quotes, stream, delayed }, refreshMarket) {
+  function applyShioajiQuotes(snapshot, refreshMarket) {
+    const {quotes}=snapshot;
     for (const quote of quotes) {
       updateQuoteEverywhere(quote.symbol, quote);
       const live = liveMarketQuotes.get(quote.symbol);
@@ -599,15 +602,14 @@
         liveMarketQuotes.set(quote.symbol, quote);
       }
     }
-    let status = stream ? '已連線 · 正在連接永豐推播' : '已連線 · 每 60 秒同步';
-    if (marketStream?.readyState === 1) status = '已連線 · 永豐即時推播';
-    showQuoteStatus(delayed ? delayedQuoteStatus : status, quoteOrigin());
+    const status=MarketQuotes.connectionStatus(snapshot,marketStream?.readyState===1,Date.now(),state.settings.benchmark);
+    showQuoteStatus(status.text,quoteOrigin(),status.delayed);
     persist();
     renderAll();
   }
   function marketQuote(symbol) {
-    const live = liveMarketQuotes.get(symbol);
-    const saved = state.quoteCache[symbol];
+    const live = MarketQuotes.latestQuote([liveMarketQuotes.get(symbol)]);
+    const saved = MarketQuotes.latestQuote([state.quoteCache[symbol]]);
     if (live && marketStream?.readyState === 1) return live;
     return live && MarketQuotes.timestamp(live.quoteTime) >= (MarketQuotes.timestamp(saved?.quoteTime || saved?.lastUpdated) || 0) ? live : saved;
   }
@@ -693,8 +695,8 @@
         return;
       }
       if (body?.state !== 'connected' && body?.state !== 'reconnecting') return;
-      const delayed = body.marketStale === true || body.state === 'reconnecting';
-      showQuoteStatus(delayed ? delayedQuoteStatus : '已連線 · 永豐即時推播', origin);
+      const health=MarketQuotes.connectionStatus(body,true,Date.now(),state.settings.benchmark);
+      showQuoteStatus(health.text,origin,health.delayed);
       let changed = false;
       const quotes = normalizedShioajiQuotes(body, symbols);
       for (const quote of quotes) {
@@ -741,7 +743,8 @@
     window.dispatchEvent(new CustomEvent('exposure-vix-quote', {detail:indexQuoteReading(MarketQuotes.VIX)}));
   }
   function updateQuoteEverywhere(symbol, quote) {
-    const previous=state.quoteCache[symbol],older=MarketQuotes.timestamp(quote.quoteTime||quote.lastUpdated),newer=MarketQuotes.timestamp(previous?.quoteTime||previous?.lastUpdated);
+    if(!MarketQuotes.latestQuote([quote]))return;
+    const previous=MarketQuotes.latestQuote([state.quoteCache[symbol]]),older=MarketQuotes.timestamp(quote.quoteTime||quote.lastUpdated),newer=MarketQuotes.timestamp(previous?.quoteTime||previous?.lastUpdated);
     if(older&&newer&&older<newer)return;
     state.quoteCache[symbol] = quote;
     state.holdings.forEach(h => { if (String(h.symbol).toUpperCase() === symbol) h.quote = quote; });
@@ -802,8 +805,13 @@
     quoteTimer = setInterval(() => {
       if (document.hidden || Date.now() < nextRetry) return;
       const expectedStreamKey = quoteOrigin() + '|' + currentQuoteSymbols().slice(0, 100).join(',');
-      const combined = marketStream?.readyState === 1 && marketStream.holdingsSync === true && marketStreamKey === expectedStreamKey;
-      if (combined && (!ngrokToken || quoteOrigin() === SHIOAJI_NGROK)) return;
+      let combined = marketStream?.readyState === 1 && marketStream.holdingsSync === true && marketStreamKey === expectedStreamKey;
+      const health=MarketQuotes.connectionStatus({state:'connected',quotes:MarketQuotes.marketSymbols(state.settings.benchmark).map(marketQuote).filter(Boolean)},true,Date.now(),state.settings.benchmark);
+      if (combined && health.delayed) {
+        showQuoteStatus(health.text,quoteOrigin(),true);
+        stopMarketStream();
+        combined=false;
+      } else if (combined && (!ngrokToken || quoteOrigin() === SHIOAJI_NGROK)) return;
       if (ngrokToken) {
         const taipei = new Date(Date.now() + 8 * 60 * 60 * 1000);
         const minutes = taipei.getUTCHours() * 60 + taipei.getUTCMinutes();

@@ -8,11 +8,12 @@ from logging.handlers import RotatingFileHandler
 from math import isfinite
 import os
 from pathlib import Path
-from queue import Queue
+from queue import Empty, Queue
 import re
 import sys
 from threading import BoundedSemaphore, Lock, Thread
 from time import sleep
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import shioaji as sj
@@ -61,6 +62,25 @@ class QuoteFeed:
         self.quotes = {quote["symbol"]: quote for quote in previous_quotes}
         self.references = {}
         self.requests = Queue()
+        self.close_attempts = set()
+        self.last_health = None
+        self.disconnected_since = None
+
+    def on_broker_event(self, response_code, event_code, info, event):
+        log_broker_event(response_code, event_code, info, event)
+        if event_code in (1, 2, 12, 17):
+            with self.lock:
+                if self.disconnected_since is None:
+                    self.disconnected_since = int(datetime.now(TAIPEI).timestamp() * 1000)
+                self.state = "reconnecting"
+        elif event_code in (0, 13):
+            with self.lock:
+                self.state = "connected"
+                self.disconnected_since = None
+                restore = sorted(self.asked) if event_code == 13 else []
+                self.unsupported.difference_update(restore)
+            for code in restore:
+                self.requests.put_nowait(code)
 
     def on_quote(self, event):
         try:
@@ -74,6 +94,8 @@ class QuoteFeed:
         if getattr(event, "simtrade", False) or not isfinite(price) or price <= 0:
             return
         millis = int(stamp.timestamp() * 1000)
+        if millis > datetime.now(TAIPEI).timestamp() * 1000 + 300000:
+            return
         code = event.code
         quote = {
             "symbol": code, "price": price, "quoteTime": millis,
@@ -128,12 +150,67 @@ class QuoteFeed:
         if now.weekday() >= 5 or not 9 * 60 + STALE_SECONDS // 60 <= minutes < 13 * 60 + 30:
             return False
         cutoff = (now.timestamp() - STALE_SECONDS) * 1000
-        return all(self.quotes.get(code, {}).get("quoteTime", 0) < cutoff for code in MARKET_SYMBOLS)
+        return any(self.quotes.get(code, {}).get("quoteTime", 0) < cutoff for code in MARKET_SYMBOLS)
+
+    @staticmethod
+    def after_close(now):
+        return now.weekday() < 5 and now.hour * 60 + now.minute >= 13 * 60 + 40
+
+    def needs_close(self, code, now):
+        quote = self.quotes.get(code, {})
+        close = now.replace(hour=13, minute=30, second=0, microsecond=0)
+        return quote.get("date") != now.date().isoformat() or quote.get("quoteTime", 0) < close.timestamp() * 1000
+
+    def sync_close_if_needed(self, api, now=None):
+        now = now or datetime.now(TAIPEI)
+        if not self.after_close(now):
+            return
+        date = now.date().isoformat()
+        with self.lock:
+            if self.state != "connected":
+                return
+            self.close_attempts = {item for item in self.close_attempts if item[0] == date}
+            codes = sorted(code for code in self.asked if code != VIX and code not in self.unsupported
+                           and (date, code) not in self.close_attempts and self.needs_close(code, now))
+            self.close_attempts.update((date, code) for code in codes)
+        if not codes:
+            return
+        try:
+            contracts = [contract for code in codes if (contract := api.contracts.get(code)) is not None]
+            if not contracts:
+                return
+            snapshots = api.snapshots(contracts, timeout=8000)
+            for snapshot in snapshots:
+                try:
+                    # Shioaji 1.7 snapshot ts encodes Taipei wall-clock nanoseconds,
+                    # as displayed by pandas.to_datetime, rather than a UTC instant.
+                    stamp = datetime.fromtimestamp(int(snapshot.ts) / 1_000_000_000, timezone.utc).replace(tzinfo=TAIPEI)
+                    self.on_quote(SimpleNamespace(code=snapshot.code, close=snapshot.close,
+                                  datetime=stamp, price_chg=snapshot.change_price,
+                                  high=snapshot.high, low=snapshot.low))
+                except (ValueError, TypeError, AttributeError, OverflowError):
+                    continue
+            log.info("closing snapshot batch requested=%s received=%s", len(contracts), len(snapshots))
+        except Exception as error:
+            log.warning("closing snapshot failed: %s", type(error).__name__)
 
     def snapshot(self, symbols):
+        now = datetime.now(TAIPEI)
+        stale = self.market_stale(now)
+        pending = self.after_close(now) and any(self.needs_close(code, now) for code in MARKET_SYMBOLS)
+        minute = now.hour * 60 + now.minute
+        trading = now.weekday() < 5 and 9 * 60 <= minute < 13 * 60 + 40
+        health = (self.state, stale, pending, int(now.timestamp() // 60) if trading else None)
+        if health != self.last_health:
+            self.last_health = health
+            times = {code: self.quotes.get(code, {}).get("quoteTime") for code in MARKET_SYMBOLS}
+            log.info("quote health state=%s stale=%s closing_pending=%s times=%s", self.state, stale, pending, json.dumps(times))
         return {
             "state": self.state,
-            "marketStale": self.market_stale(datetime.now(TAIPEI)),
+            "marketStale": stale,
+            "closingPending": pending,
+            "marketSession": "closed" if now.weekday() >= 5 or minute >= 13 * 60 + 40 else "open" if minute >= 9 * 60 else "before_open",
+            "brokerDisconnectedAt": self.disconnected_since,
             "quotes": [self.quotes[code] for code in symbols if code in self.quotes],
             "references": [self.references[code] for code in symbols if code in self.references],
             "unsupported": [code for code in symbols if code in self.unsupported],
@@ -146,7 +223,7 @@ class QuoteFeed:
 
     def run(self, keys):
         api = sj.Shioaji(simulation=True)
-        api.set_event_callback(log_broker_event)
+        api.set_event_callback(self.on_broker_event)
         try:
             api.login(api_key=keys["api_key"], secret_key=keys["secret_key"], subscribe_trade=False)
         except Exception as error:
@@ -160,7 +237,11 @@ class QuoteFeed:
         log.info("broker login succeeded")
         self.set_state("connected")
         while True:
-            code = self.requests.get()
+            try:
+                code = self.requests.get(timeout=30)
+            except Empty:
+                self.sync_close_if_needed(api)
+                continue
             try:
                 contract = api.contracts.get(code)
                 if contract is None or contract.security_type not in (sj.SecurityType.Stock, sj.SecurityType.Index):
@@ -183,14 +264,51 @@ def serve(keys):
     log_path = os.environ.get("EXPOSURE_SHIOAJI_LOG_FILE")
     if log_path:
         try:
-            handler = RotatingFileHandler(log_path, maxBytes=65536, backupCount=1, encoding="utf-8")
+            handler = RotatingFileHandler(log_path, maxBytes=1048576, backupCount=2, encoding="utf-8")
             handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
             log.addHandler(handler)
             log.setLevel(logging.INFO)
         except OSError:
             pass
-    feed = QuoteFeed(keys.pop("previous_quotes", ()))
-    feed.read((*MARKET_SYMBOLS, VIX))
+    previous_quotes = list(keys.pop("previous_quotes", ()))
+    cache_path = Path(log_path).with_name("quotes-cache.json") if log_path else None
+    if cache_path:
+        try:
+            saved = json.loads(cache_path.read_text(encoding="utf-8"))
+            previous_quotes.extend(saved.get("quotes", []))
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+    latest = {}
+    for quote in previous_quotes:
+        try:
+            code, stamp, price = quote["symbol"], int(quote["quoteTime"]), float(quote["price"])
+            if not re.fullmatch(r"[A-Z0-9.-]{1,12}", code) or not isfinite(price) or price <= 0 or stamp <= 0:
+                continue
+            if stamp > datetime.now(TAIPEI).timestamp() * 1000 + 300000:
+                continue
+            if stamp >= latest.get(code, {}).get("quoteTime", 0):
+                latest[code] = {**quote, "quoteTime": stamp, "price": price}
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+    feed = QuoteFeed(latest.values())
+    feed.read((*MARKET_SYMBOLS, VIX, *latest))
+    if cache_path:
+        def save_quotes():
+            previous = None
+            while True:
+                try:
+                    with feed.lock:
+                        quotes = [dict(quote) for quote in feed.quotes.values()]
+                    body = json.dumps({"quotes": quotes}, ensure_ascii=False, sort_keys=True)
+                    if body != previous:
+                        temporary = cache_path.with_suffix(".tmp")
+                        temporary.write_text(body, encoding="utf-8")
+                        os.replace(temporary, cache_path)
+                        previous = body
+                except OSError:
+                    log.warning("quote cache write failed")
+                sleep(60)
+        Thread(target=save_quotes, daemon=True).start()
     stream_slots = BoundedSemaphore(12)
     remote_host = os.environ.get("EXPOSURE_TAILSCALE_HOST")
     remote_login = os.environ.get("EXPOSURE_TAILSCALE_LOGIN")

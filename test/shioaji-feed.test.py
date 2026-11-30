@@ -1,5 +1,5 @@
 """Validate quote enrichment without brokerage login or network requests."""
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 import importlib.util
 from pathlib import Path
@@ -49,3 +49,50 @@ assert cache.quotes["0050"]["previousClose"] == 100
 cache.seed_previous_close(SimpleNamespace(code="0050", reference=90, update_date="2026-11-27"))
 assert cache.quotes["0050"]["previousClose"] == 100, "keep the reference already received with the quote"
 print("PASS: signed and flat tick changes, invalid fields, simulated and stale ticks, and same-date cached contract references")
+
+live = relay.QuoteFeed()
+live.read(["0050", relay.INDEX])
+live.set_state("connected")
+morning = datetime(2026, 11, 30, 12, 35, tzinfo=relay.TAIPEI)
+fresh = int(morning.timestamp() * 1000)
+live.quotes = {"0050":{"symbol":"0050","quoteTime":fresh}, relay.INDEX:{"symbol":relay.INDEX,"quoteTime":fresh-240000}}
+assert live.market_stale(morning), "one frozen benchmark must not be hidden by the other"
+live.quotes[relay.INDEX]["quoteTime"] = fresh
+assert not live.market_stale(morning)
+live.on_broker_event(0,12,"","")
+assert live.state == "reconnecting" and live.disconnected_since is not None
+live.on_broker_event(0,13,"","")
+assert live.state == "connected" and live.disconnected_since is None
+queued=[]
+while not live.requests.empty(): queued.append(live.requests.get_nowait())
+assert queued.count("0050") == 2 and queued.count(relay.INDEX) == 2, "restore requested subscriptions after broker reconnection"
+
+closing = relay.QuoteFeed()
+closing.read(["0050",relay.INDEX])
+closing.set_state("connected")
+calls=[]
+close_time=datetime(2026,11,30,13,33,tzinfo=relay.TAIPEI)
+def snapshots(contracts,timeout):
+    calls.append([contract.code for contract in contracts])
+    return [SimpleNamespace(code=contract.code,ts=int(close_time.replace(tzinfo=timezone.utc).timestamp()*1_000_000_000),close=110,change_price=10,high=112,low=100) for contract in contracts]
+api=SimpleNamespace(contracts=SimpleNamespace(get=lambda code:SimpleNamespace(code=code)),snapshots=snapshots)
+closing.sync_close_if_needed(api,morning)
+assert not calls, "never replace the normal streaming session with snapshot polling"
+evening=datetime(2026,11,30,17,tzinfo=relay.TAIPEI)
+closing.sync_close_if_needed(api,evening)
+assert len(calls)==1 and set(calls[0])=={"0050",relay.INDEX}
+assert closing.quotes["0050"]["previousClose"]==100
+assert closing.quotes["0050"]["quoteTime"]==int(close_time.timestamp()*1000), "snapshot wall-clock timestamps must not gain a second UTC+8 offset"
+assert closing.quotes[relay.INDEX]["high"]==112
+assert not closing.needs_close("0050",evening)
+closing.sync_close_if_needed(api,evening)
+assert len(calls)==1, "do not spend another snapshot request once the close is available"
+missing=relay.QuoteFeed();missing.read(["0050"]);missing.set_state("connected")
+failed=[]
+def unavailable(contracts,timeout):
+    failed.append(True)
+    raise RuntimeError("test")
+missing_api=SimpleNamespace(contracts=api.contracts,snapshots=unavailable)
+missing.sync_close_if_needed(missing_api,evening);missing.sync_close_if_needed(missing_api,evening)
+assert len(failed)==1, "failed closing fetches are bounded to once per symbol per day"
+print("PASS: per-symbol freshness, broker state/re-subscription and bounded missing-close recovery")

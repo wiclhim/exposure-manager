@@ -24,10 +24,11 @@ try {
 }
 $cutoff = $taipei.AddMinutes(-3).ToUnixTimeMilliseconds()
 $quotes = @($snapshot.quotes | Where-Object { $_.symbol -in $symbols })
-$fresh = $quotes | Where-Object { $_.quoteTime -ge $cutoff }
+$fresh = @($quotes | Where-Object { $_.quoteTime -ge $cutoff } | Sort-Object symbol -Unique)
 # A stopped service must recover after hours too. Old trade timestamps are normal
 # outside the session and must not cause repeated brokerage logins.
-if ($snapshot.state -eq 'connected' -and (!$marketOpen -or $fresh)) { return }
+if ($snapshot.state -eq 'connected' -and (!$marketOpen -or $fresh.Count -eq $symbols.Count)) { return }
+if ($snapshot.state -eq 'reconnecting' -and $snapshot.brokerDisconnectedAt -gt $taipei.AddMinutes(-2).ToUnixTimeMilliseconds()) { return }
 
 if ($logFile -and $logFile.Length -ge 65536) {
     Move-Item -LiteralPath $logPath -Destination (Join-Path $ProfileDirectory 'watchdog.log.1') -Force

@@ -22,7 +22,7 @@ function Run-Case([string]$stamp, [bool]$available=$true, [bool]$fresh=$false, [
     $quoteStamp=$now.AddMinutes($(if($fresh){-1}else{-400})).ToUnixTimeMilliseconds()
     $global:quoteWatchdogTest=@{
         taskState='Ready';lastRun=$now.LocalDateTime.AddHours(-1);logFile=$null
-        snapshot=$(if($available){[pscustomobject]@{state=$state;quotes=@([pscustomobject]@{symbol='0050';quoteTime=$quoteStamp})}}else{$null})
+        snapshot=$(if($available){[pscustomobject]@{state=$state;quotes=@([pscustomobject]@{symbol='0050';quoteTime=$quoteStamp},[pscustomobject]@{symbol='IX0001';quoteTime=$quoteStamp})}}else{$null})
         starts=0;stops=0;messages=@();listener=$null
     }
     return $now
@@ -42,6 +42,12 @@ $now=Run-Case '2026-11-29T12:00:00+08:00' $false;Invoke-Case $now
 Assert-Starts 1 'A missing service must also recover on weekends.'
 $now=Run-Case '2026-11-30T10:00:00+08:00' $true $true;Invoke-Case $now
 Assert-Starts 0 'Fresh market quotes must keep the current session.'
+$now=Run-Case '2026-11-30T10:00:00+08:00' $true $true
+$global:quoteWatchdogTest.snapshot.quotes[1].quoteTime=$now.AddMinutes(-4).ToUnixTimeMilliseconds();Invoke-Case $now
+Assert-Starts 1 'A single stalled benchmark must recover even if the other is fresh.'
+$now=Run-Case '2026-11-30T17:00:00+08:00' $true $false 'reconnecting'
+$global:quoteWatchdogTest.snapshot|Add-Member -NotePropertyName brokerDisconnectedAt -NotePropertyValue $now.AddSeconds(-30).ToUnixTimeMilliseconds();Invoke-Case $now
+Assert-Starts 0 'Allow the broker automatic reconnect two minutes before forcing recovery.'
 $now=Run-Case '2026-11-30T10:00:00+08:00';Invoke-Case $now
 Assert-Starts 1 'Stale market benchmarks must still trigger recovery.'
 $now=Run-Case '2026-11-30T17:00:00+08:00' $true $false 'login_error';Invoke-Case $now

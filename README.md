@@ -50,7 +50,8 @@
 ## 行情來源與計算
 
 - Windows 本機服務 scripts/shioaji-feed.py 維持一條永豐 Shioaji 行情連線。網站在前景時用同一條串流接收市場水位標的、加權指數及 VIXTWN（每 20 秒）以及持倉報價（每 60 秒）。VIXTWN 尚無較新的永豐報價時，卡片顯示期交所最近收盤值。
-- Windows 的 `Exposure Manager - Shioaji Watchdog` 排程全天每分鐘由本機檢查服務。服務無回應或登入失敗時，盤後及週末也會嘗試重啟；僅在平日 09:03–13:30 檢查 0050 與加權指數是否同時停更超過 3 分鐘，休市期間不因舊成交時間反覆登入。保留啟動後兩分鐘寬限、至少十五分鐘的自動重啟間隔，以及避免停止其他程式的連接埠檢查。本機健康檢查不經 ngrok，也不另外呼叫永豐快照 API。可執行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File test/shioaji-watchdog.test.ps1` 驗證恢復與保護條件，測試不操作真實服務。
+- Windows 的 `Exposure Manager - Shioaji Watchdog` 排程全天每分鐘由本機檢查服務。服務無回應或登入失敗時，盤後及週末也會嘗試重啟；平日 09:03–13:30 的 0050 或加權指數任一停更超過 3 分鐘即視為異常。瀏覽器也檢查報價時間，避免串流仍有心跳但資料已停更時一直顯示正常。休市期間不因舊成交時間反覆登入。保留啟動後兩分鐘寬限、永豐自動重連的兩分鐘寬限、至少十五分鐘的重啟間隔及連接埠程式身分檢查。本機健康檢查不經 ngrok，也不另外呼叫永豐快照 API。可執行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File test/shioaji-watchdog.test.ps1` 驗證恢復與保護條件，測試不操作真實服務。
+- 行情連線、盤中逐分鐘的主要標的報價時間與收盤補抓結果記錄在 Windows 私人設定目錄的 `shioaji-events.log`。行情另以 `quotes-cache.json` 每分鐘有變更時寫入硬碟，重啟取各標的時間較新的記錄。平日 13:40 後，若已訂閱標的缺少當日 13:30 以後的報價，會用同一個永豐登入批次補抓快照；每標的每天最多嘗試一次（VIX 除外），不作盤中定時快照輪詢。網站分別顯示報價延遲、重連中、收盤待補及盤後報價。Shioaji 1.7 的快照 `ts` 為台北牆鐘時間的奈秒表示，轉換為 UTC 毫秒時只套用一次時區；過度超前的時間戳不接受，也不會阻擋後續有效報價修復。
 - 服務只聆聽 127.0.0.1:8765，跨來源只允許正式網站讀取。首次使用在設定按「連線本機永豐」，並依瀏覽器提示允許本機網路。休市或停機時顯示既有最後一筆報價及其時間。
 - 手機使用同一個 Tailscale 帳號，透過家中 Windows 電腦上的 Tailscale Serve HTTPS 代理讀取報價。服務需設定 EXPOSURE_TAILSCALE_HOST（電腦的完整 MagicDNS 名稱）與 EXPOSURE_TAILSCALE_LOGIN（允許的帳號 LoginName）。服務只接受該帳號與主機的 Serve 請求。手機在「設定 → 進階設定與行情連線 → 手機遠端行情」儲存 HTTPS 網址，電腦和行情服務須保持運作。
 - 在「設定 → 進階設定與行情連線」按「啟用 ngrok 預設」，透過既有本機或 Tailscale 驗證這台裝置。之後前景頁面優先用 ngrok，連不上時嘗試保存的 Tailscale 備用網址或本機服務。家中電腦須執行行情服務及 ngrok。

@@ -38,7 +38,8 @@
     return {date,previousClose,change:previousClose==null?null:quote.price-previousClose};
   }
   function latestQuote(quotes,now=Date.now()) {
-    const valid=quotes.filter(quote=>Number.isFinite(quote?.price)&&quote.price>0);
+    const valid=quotes.filter(quote=>Number.isFinite(quote?.price)&&quote.price>0&&
+      (timestamp(quote.quoteTime||quote.lastUpdated)||0)<=now+CLOCK_SKEW_MS);
     let latest=null;
     for(const quote of valid){
       const time=timestamp(quote.quoteTime||quote.lastUpdated)||0;
@@ -62,7 +63,9 @@
     for(const symbol of new Set([...result.keys(),...refs.keys()])){
       const quote=latestQuote([result.get(symbol),saved.get(symbol)]);
       const move=dailyMove(quote),ref=refs.get(symbol);
-      if(result.has(symbol))result.set(symbol,quote);
+      if(result.has(symbol)){
+        if(quote)result.set(symbol,quote);else result.delete(symbol);
+      }
       if(move&&ref&&move.date===ref.date){
         result.set(symbol,move.previousClose==null?{...quote,previousClose:ref.previousClose}:quote);
       }
@@ -82,6 +85,18 @@
     const closed = taipei.getUTCHours() * 60 + taipei.getUTCMinutes() >= 13 * 60 + 33;
     return { date, high, low, close: price, quoteTime, closed };
   }
+  function connectionStatus(body,streamReady=false,now=Date.now(),benchmark='0050') {
+    const taipei=new Date(now+8*3600000),minute=taipei.getUTCHours()*60+taipei.getUTCMinutes();
+    const trading=taipei.getUTCDay()>0&&taipei.getUTCDay()<6&&minute>=543&&minute<810;
+    const market=[symbol(benchmark)||'0050',INDEX];
+    const incoming=Array.isArray(body.quotes)?body.quotes:[];
+    const stale=trading&&market.some(code=>!incoming.some(quote=>quote.symbol===code&&(timestamp(quote.quoteTime)||0)>=now-180000&&timestamp(quote.quoteTime)<=now+CLOCK_SKEW_MS));
+    if(body.state==='reconnecting')return {delayed:true,text:'已連線 · 永豐行情重連中，顯示最後報價'};
+    if(body.marketStale||stale)return {delayed:true,text:'已連線 · 永豐報價延遲，顯示最後報價'};
+    if(body.closingPending)return {delayed:true,text:'已連線 · 收盤報價待補，顯示最後報價'};
+    if(body.marketSession==='closed')return {delayed:false,text:'已連線 · 永豐盤後報價'};
+    return {delayed:false,text:streamReady?'已連線 · 永豐行情推播':body.stream?'已連線 · 正在連接永豐推播':'已連線 · 每 60 秒同步'};
+  }
   function gainToHigh(price,high){
     const p=Number(price),h=Number(high);
     return Number.isFinite(p)&&Number.isFinite(h)&&p>0&&h>0?Math.max(0,(h-p)/p*100):null;
@@ -99,5 +114,5 @@
     const today = taipei.toISOString().slice(0, 10);
     return weekday >= 1 && weekday <= 5 && minutes >= 13 * 60 + 45 ? today : previousWeekday(today);
   }
-  return {INDEX,VIX,symbol,symbols,marketSymbols,privateOrigin,timestamp,localBatch,dailyMove,latestQuote,referenceBatch,shioajiIndexBar,gainToHigh,previousWeekday,expectedClosingDay};
+  return {INDEX,VIX,symbol,symbols,marketSymbols,privateOrigin,timestamp,localBatch,dailyMove,latestQuote,referenceBatch,connectionStatus,shioajiIndexBar,gainToHigh,previousWeekday,expectedClosingDay};
 });
