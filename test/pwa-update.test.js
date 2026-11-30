@@ -106,6 +106,7 @@ function harness(loaded=oldVersion,href='https://example.test/?view=overview#shi
     fs.rmSync(resolved,{recursive:true,force:true});
   }
   const config=JSON.parse(fs.readFileSync(path.join(__dirname,'../vercel.json')));
+  assert.equal(config.outputDirectory,'.','the static build serves this repository root instead of a nonexistent public directory');
   for(const route of ['/','/index.html','/app-version.json'])assert.equal(config.headers.find(header=>header.source===route).headers.find(header=>header.key==='Cache-Control').value,'no-store');
   console.log('PASS: versioned release assets, mobile/bfcache resume, legacy HTML migration, edit protection, offline retry, reload-loop prevention and document cache headers');
 })().catch(error=>{console.error(error);process.exitCode=1});
