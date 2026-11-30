@@ -1,15 +1,15 @@
-param([Parameter(Mandatory)][string]$ProfileDirectory)
+param([Parameter(Mandatory)][string]$ProfileDirectory, [DateTimeOffset]$Now = [DateTimeOffset]::UtcNow)
 
 $ErrorActionPreference = 'Stop'
-$taipei = [DateTimeOffset]::UtcNow.ToOffset([TimeSpan]::FromHours(8))
-if ($taipei.DayOfWeek -in 'Saturday','Sunday' -or
-    $taipei.TimeOfDay -lt [TimeSpan]'09:03' -or $taipei.TimeOfDay -ge [TimeSpan]'13:30') { return }
+$taipei = $Now.ToOffset([TimeSpan]::FromHours(8))
+$marketOpen = $taipei.DayOfWeek -notin 'Saturday','Sunday' -and
+    $taipei.TimeOfDay -ge [TimeSpan]'09:03' -and $taipei.TimeOfDay -lt [TimeSpan]'13:30'
 
 $taskName = 'Exposure Manager - Shioaji Quotes'
 $task = Get-ScheduledTask -TaskName $taskName
 if ($task.State -eq 'Disabled') { return }
 $info = Get-ScheduledTaskInfo -InputObject $task
-if ($info.LastRunTime -gt (Get-Date).AddMinutes(-2)) { return }
+if ($info.LastRunTime -gt $taipei.LocalDateTime.AddMinutes(-2)) { return }
 
 $logPath = Join-Path $ProfileDirectory 'watchdog.log'
 $logFile = Get-Item -LiteralPath $logPath -ErrorAction SilentlyContinue
@@ -25,12 +25,14 @@ try {
 $cutoff = $taipei.AddMinutes(-3).ToUnixTimeMilliseconds()
 $quotes = @($snapshot.quotes | Where-Object { $_.symbol -in $symbols })
 $fresh = $quotes | Where-Object { $_.quoteTime -ge $cutoff }
-if ($snapshot.state -eq 'connected' -and $fresh) { return }
+# A stopped service must recover after hours too. Old trade timestamps are normal
+# outside the session and must not cause repeated brokerage logins.
+if ($snapshot.state -eq 'connected' -and (!$marketOpen -or $fresh)) { return }
 
 if ($logFile -and $logFile.Length -ge 65536) {
     Move-Item -LiteralPath $logPath -Destination (Join-Path $ProfileDirectory 'watchdog.log.1') -Force
 }
-$reason = if (!$snapshot) { 'relay unavailable' } elseif ($snapshot.state -eq 'login_error') { 'broker login failed' } else { 'benchmarks stale' }
+$reason = if (!$snapshot) { 'relay unavailable' } elseif ($snapshot.state -eq 'login_error') { 'broker login failed' } elseif ($snapshot.state -ne 'connected') { 'broker not connected' } else { 'benchmarks stale' }
 Add-Content -LiteralPath $logPath -Value "$($taipei.ToString('o')) restarting relay ($reason)" -Encoding UTF8
 
 # Keep the latest benchmark prices available while the new session connects.

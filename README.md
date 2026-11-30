@@ -50,7 +50,7 @@
 ## 行情來源與計算
 
 - Windows 本機服務 scripts/shioaji-feed.py 維持一條永豐 Shioaji 行情連線。網站在前景時用同一條串流接收市場水位標的、加權指數及 VIXTWN（每 20 秒）以及持倉報價（每 60 秒）。VIXTWN 尚無較新的永豐報價時，卡片顯示期交所最近收盤值。
-- Windows 的 `Exposure Manager - Shioaji Watchdog` 排程在平日 09:03–13:30 每分鐘由本機檢查服務。若 0050 和加權指數都停更超過 3 分鐘，或本機服務失去回應，排程會完整重啟永豐行情服務，兩次自動重啟間隔至少 15 分鐘。
+- Windows 的 `Exposure Manager - Shioaji Watchdog` 排程全天每分鐘由本機檢查服務。服務無回應或登入失敗時，盤後及週末也會嘗試重啟；僅在平日 09:03–13:30 檢查 0050 與加權指數是否同時停更超過 3 分鐘，休市期間不因舊成交時間反覆登入。保留啟動後兩分鐘寬限、至少十五分鐘的自動重啟間隔，以及避免停止其他程式的連接埠檢查。本機健康檢查不經 ngrok，也不另外呼叫永豐快照 API。可執行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File test/shioaji-watchdog.test.ps1` 驗證恢復與保護條件，測試不操作真實服務。
 - 服務只聆聽 127.0.0.1:8765，跨來源只允許正式網站讀取。首次使用在設定按「連線本機永豐」，並依瀏覽器提示允許本機網路。休市或停機時顯示既有最後一筆報價及其時間。
 - 手機使用同一個 Tailscale 帳號，透過家中 Windows 電腦上的 Tailscale Serve HTTPS 代理讀取報價。服務需設定 EXPOSURE_TAILSCALE_HOST（電腦的完整 MagicDNS 名稱）與 EXPOSURE_TAILSCALE_LOGIN（允許的帳號 LoginName）。服務只接受該帳號與主機的 Serve 請求。手機在「設定 → 進階設定與行情連線 → 手機遠端行情」儲存 HTTPS 網址，電腦和行情服務須保持運作。
 - 在「設定 → 進階設定與行情連線」按「啟用 ngrok 預設」，透過既有本機或 Tailscale 驗證這台裝置。之後前景頁面優先用 ngrok，連不上時嘗試保存的 Tailscale 備用網址或本機服務。家中電腦須執行行情服務及 ngrok。
