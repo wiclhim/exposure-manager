@@ -1,5 +1,8 @@
 const assert=require('node:assert/strict'),Cnn=require('../cnn-sentiment');
 const time=Date.parse('2026-11-30T21:00:00Z');
+for(const [value,id] of [[0,'extreme-fear'],[24.999,'extreme-fear'],[25,'fear'],[44.999,'fear'],[45,'neutral'],[54.999,'neutral'],[55,'greed'],[74.999,'greed'],[75,'extreme-greed'],[100,'extreme-greed']])assert.equal(Cnn.fearLayer(value).id,id);
+for(const value of [null,undefined,'35',NaN,Infinity,-1,100.001])assert.equal(Cnn.fearLayer(value),null,'missing/invalid scores cannot acquire a layer');
+assert.equal(Cnn.FEAR_LAYERS.reduce((total,layer)=>total+layer.max-layer.min,0),100,'bands cover the full score range without gaps');
 const raw=()=>({fear_and_greed:{score:0,rating:'extreme fear',timestamp:new Date(time).toISOString()},fear_and_greed_historical:{data:[{x:time-86400000,y:25},{x:time,y:0}]},put_call_options:{timestamp:time,score:83,rating:'greed',data:[{x:time-86400000,y:.7},{x:time,y:.8}]}});
 const normalized=Cnn.normalize(raw());
 assert.equal(normalized.fear.value,0,'zero is a real FGI value');

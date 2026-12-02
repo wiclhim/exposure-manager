@@ -2,6 +2,17 @@
   'use strict';
   const URL='https://production.dataviz.cnn.io/index/fearandgreed/graphdata';
   const RATINGS={'extreme fear':'極度恐懼',fear:'恐懼',neutral:'中性',greed:'貪婪','extreme greed':'極度貪婪'};
+  const FEAR_LAYERS=Object.freeze([
+    {id:'extreme-fear',label:'極度恐懼',min:0,max:25,range:'0–<25'},
+    {id:'fear',label:'恐懼',min:25,max:45,range:'25–<45'},
+    {id:'neutral',label:'中性',min:45,max:55,range:'45–<55'},
+    {id:'greed',label:'貪婪',min:55,max:75,range:'55–<75'},
+    {id:'extreme-greed',label:'極度貪婪',min:75,max:100,range:'75–100'}
+  ].map(Object.freeze));
+  function fearLayer(value){
+    if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>100)return null;
+    return FEAR_LAYERS.find(layer=>value<layer.max)||FEAR_LAYERS.at(-1);
+  }
   function timestamp(value,now=Date.now()){
     const time=typeof value==='number'?value:typeof value==='string'?Date.parse(value):NaN;
     return Number.isFinite(time)&&time>0&&time<=now+300000?time:null;
@@ -66,5 +77,5 @@
     const f=new Map(fear.map(row=>[row.date,row.value])),p=new Map(put.map(row=>[row.date,row.value]));
     return {dates,fear:dates.map(date=>f.get(date)??null),putCall:dates.map(date=>p.get(date)??null)};
   }
-  return {URL,normalize,merge,view,dateOf,ratingLabel:rating=>RATINGS[rating]||'分區未提供'};
+  return {URL,normalize,merge,view,dateOf,FEAR_LAYERS,fearLayer,ratingLabel:rating=>RATINGS[rating]||'分區未提供'};
 });

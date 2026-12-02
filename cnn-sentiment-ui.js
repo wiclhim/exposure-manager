@@ -11,14 +11,14 @@
     <div class="panel-top"><h2 id="cnnSentimentTitle">美股市場情緒</h2><button type="button" class="secondary-button small" id="cnnSentimentRefresh">更新資料</button></div>
     <p id="cnnSentimentStatus" class="cnn-status" role="status"></p>
     <div class="cnn-summary">
-      <section><h3>恐懼貪婪指數</h3><p class="cnn-reading"><strong id="cnnFearValue">—</strong><span id="cnnFearRating"></span></p><p class="cnn-updated" id="cnnFearTime"></p></section>
+      <section><h3>恐懼貪婪指數</h3><p class="cnn-reading"><strong id="cnnFearValue">—</strong><span id="cnnFearRating" class="cnn-layer-badge"></span></p><p class="cnn-updated" id="cnnFearTime"></p></section>
       <section><h3>Put/Call 比率</h3><p class="cnn-reading"><strong id="cnnPutValue">—</strong><span id="cnnPutRating"></span></p><p class="cnn-updated" id="cnnPutTime"></p></section>
     </div>
     <div class="cnn-toolbar"><div class="cnn-ranges" role="group" aria-label="美股情緒走勢區間"><button type="button" data-cnn-range="60" aria-pressed="true">近60日</button><button type="button" data-cnn-range="120" aria-pressed="false">近120日</button><button type="button" data-cnn-range="252" aria-pressed="false">近一年</button></div><span id="cnnSentimentDates"></span></div>
-    <section class="cnn-plot"><h3>恐懼貪婪指數走勢 <small>0–100 分，低分恐懼、高分貪婪</small></h3><div id="cnnFearChart" class="cnn-chart"></div></section>
+    <section class="cnn-plot"><h3>恐懼貪婪指數走勢 <small>0–100 分，低分恐懼、高分貪婪</small></h3><p id="cnnFearNow" class="cnn-fear-now"></p><div id="cnnFearChart" class="cnn-chart"></div><ol id="cnnFearLegend" class="cnn-layer-legend" aria-label="恐懼貪婪五層分界">${CnnSentiment.FEAR_LAYERS.map(layer=>`<li data-fear-layer="${layer.id}" aria-current="false"><span>${layer.label}</span><small>${layer.range.replace('<','&lt;')}</small></li>`).join('')}</ol></section>
     <section class="cnn-plot cnn-put-plot"><h3>Put/Call 比率走勢 <small>5 日平均；虛線為 1.00 參考值</small></h3><p id="cnnPutCoverage" class="cnn-coverage"></p><div id="cnnPutChart" class="cnn-chart"></div></section>
     <div class="cnn-inspector"><label for="cnnSentimentCursor">查看日期</label><input id="cnnSentimentCursor" type="range" min="0" max="0" value="0" disabled/><output id="cnnSentimentInspect" for="cnnSentimentCursor" aria-live="polite"></output></div>
-    <details class="cnn-explanation"><summary>指標與更新方式</summary><p>恐懼貪婪指數綜合七項美股指標。Put/Call 顯示 CNN 的 5 日平均賣權／買權比率，與 0–100 分的情緒評分不同。</p><p>圖表保留 CNN 日線的日期標記，同一資料日保留最新一筆；上方另列來源更新的美東與台灣時間。兩種指標可能有不同資料日期，未提供的日期留白、不補線。近60日、近120日以資料日計算；近一年取最新資料日往前一年。</p><p>總覽在前景時每15分鐘檢查，背景暫停。已儲存走勢會包含在「匯出完整備份」中；更新失敗時保留原資料及來源時間。這是市場觀察資料，採用 Beta 建議仍由你確認。</p></details>
+    <details class="cnn-explanation"><summary>指標與更新方式</summary><p>恐懼貪婪指數綜合七項美股指標。底色以原始分數分層：未滿25為極度恐懼、25至未滿45為恐懼、45至未滿55為中性、55至未滿75為貪婪、75以上為極度貪婪。框線標示最新值所在層，圖上白邊圓點標示最新位置；查看歷史時，下方讀數另列該日層級。</p><p>Put/Call 顯示 CNN 的 5 日平均賣權／買權比率，與 0–100 分的情緒評分不同。</p><p>圖表保留 CNN 日線的日期標記，同一資料日保留最新一筆；上方另列來源更新的美東與台灣時間。兩種指標可能有不同資料日期，未提供的日期留白、不補線。近60日、近120日以資料日計算；近一年取最新資料日往前一年。</p><p>總覽在前景時每15分鐘檢查，背景暫停。已儲存走勢會包含在「匯出完整備份」中；更新失敗時保留原資料及來源時間。這是市場觀察資料，採用 Beta 建議仍由你確認。</p></details>
     <p class="cnn-source">資料來源：<a href="https://edition.cnn.com/markets/fear-and-greed" target="_blank" rel="noopener noreferrer">CNN Fear &amp; Greed Index</a></p>`;
   document.querySelector('.margin-panel').insertAdjacentElement('afterend',panel);
   const $=id=>document.getElementById(id);
@@ -38,12 +38,17 @@
     if(!valid.length)return '<p class="cnn-empty">尚無此區間資料，缺少日期不補值。</p>';
     const low=key==='fear'?0:Math.max(0,Math.min(...valid,1)-.06),high=key==='fear'?100:Math.max(...valid,1)+.06;
     const x=i=>left+i/Math.max(1,visible.dates.length-1)*(right-left),y=v=>top+(high-v)/(high-low)*(bottom-top);
-    const ticks=key==='fear'?[0,25,50,75,100]:[low,(low+high)/2,high];
-    let svg=ticks.map(value=>`<line x1="${left}" x2="${right}" y1="${y(value)}" y2="${y(value)}" class="cnn-grid"/><text x="${left-9}" y="${y(value)+4}" text-anchor="end">${format(value,key==='fear'?0:2)}</text>`).join('');
+    const ticks=key==='fear'?[0,25,45,55,75,100]:[low,(low+high)/2,high];
+    let svg=key==='fear'?CnnSentiment.FEAR_LAYERS.map(layer=>`<rect data-fear-layer="${layer.id}" class="cnn-fear-band" x="${left}" y="${y(layer.max)}" width="${right-left}" height="${y(layer.min)-y(layer.max)}"/>`).join(''):'';
+    svg+=ticks.map(value=>`<line x1="${left}" x2="${right}" y1="${y(value)}" y2="${y(value)}" class="cnn-grid"/><text x="${left-9}" y="${y(value)+4}" text-anchor="end">${format(value,key==='fear'?0:2)}</text>`).join('');
     if(key==='putCall')svg+=`<line x1="${left}" x2="${right}" y1="${y(1)}" y2="${y(1)}" class="cnn-reference"/>`;
     let segment=[];
     const flush=()=>{if(segment.length===1)svg+=`<circle cx="${segment[0][0]}" cy="${segment[0][1]}" r="2.5" class="cnn-series-point"/>`;else if(segment.length)svg+=`<polyline points="${segment.map(pair=>pair.join(',')).join(' ')}" class="cnn-series"/>`;segment=[];};
     values.forEach((value,i)=>{if(value==null)flush();else segment.push([x(i),y(value)]);});flush();
+    if(key==='fear'&&data?.fear){
+      const latest=visible.dates.indexOf(CnnSentiment.dateOf(data.fear.time)),layer=CnnSentiment.fearLayer(data.fear.value);
+      if(latest>=0&&layer)svg+=`<circle data-cnn-latest="fear" data-fear-layer="${layer.id}" cx="${x(latest)}" cy="${y(data.fear.value)}" r="4.5" class="cnn-fear-latest"><title>最新 ${format(data.fear.value,1)} 分 · ${layer.label}</title></circle>`;
+    }
     const last=visible.dates.length-1;
     const labels=[...new Set(width<500?[0,Math.round(last/2),last]:[0,Math.round(last/3),Math.round(last*2/3),last])];
     labels.forEach(i=>{svg+=`<text x="${x(i)}" y="190" text-anchor="${i===0?'start':i===last?'end':'middle'}">${visible.dates[i].slice(5).replace('-','/')}</text>`;});
@@ -55,7 +60,8 @@
   function inspect(index){
     if(!visible.dates.length){$('cnnSentimentInspect').textContent='取得資料後，可拖曳查看日期。';return;}
     selected=Math.max(0,Math.min(visible.dates.length-1,index));
-    const text=`${visible.dates[selected]}（CNN資料日）｜恐懼貪婪 ${visible.fear[selected]==null?'CNN 未提供':format(visible.fear[selected],1)}｜Put/Call ${visible.putCall[selected]==null?'CNN 未提供':format(visible.putCall[selected],2)}`;
+    const layer=CnnSentiment.fearLayer(visible.fear[selected]);
+    const text=`${visible.dates[selected]}（CNN資料日）｜恐懼貪婪 ${layer?format(visible.fear[selected],1)+'（'+layer.label+'）':'CNN 未提供'}｜Put/Call ${visible.putCall[selected]==null?'CNN 未提供':format(visible.putCall[selected],2)}`;
     $('cnnSentimentInspect').textContent=text;$('cnnSentimentCursor').value=selected;$('cnnSentimentCursor').setAttribute('aria-valuetext',text);
     for(const svg of panel.querySelectorAll('[data-cnn-chart]')){
       const key=svg.dataset.cnnChart,value=visible[key][selected];
@@ -68,6 +74,11 @@
   function render(){
     $('cnnFearValue').textContent=format(data?.fear?.value);$('cnnPutValue').textContent=format(data?.putCall?.value,2);
     $('cnnFearRating').textContent=data?.fear?CnnSentiment.ratingLabel(data.fear.rating):'';
+    const layer=CnnSentiment.fearLayer(data?.fear?.value);
+    $('cnnFearRating').dataset.fearLayer=layer?.id||'';$('cnnFearValue').dataset.fearLayer=layer?.id||'';
+    $('cnnFearNow').textContent=layer?`最新 ${format(data.fear.value,1)} 分 · ${layer.label}`:'';
+    $('cnnFearNow').dataset.fearLayer=layer?.id||'';$('cnnFearNow').hidden=!layer;
+    for(const item of $('cnnFearLegend').querySelectorAll('[data-fear-layer]'))item.setAttribute('aria-current',String(item.dataset.fearLayer===layer?.id));
     $('cnnPutRating').textContent=data?.putCall?CnnSentiment.ratingLabel(data.putCall.rating):'';
     $('cnnFearTime').textContent=sourceTime(data?.fear?.time);$('cnnPutTime').textContent=sourceTime(data?.putCall?.time);
     visible=CnnSentiment.view(data,range);

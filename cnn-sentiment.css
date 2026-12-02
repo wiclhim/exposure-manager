@@ -11,6 +11,22 @@
 .cnn-reading strong{font:500 clamp(30px,3vw,38px)/1.25 var(--font-ui);font-variant-numeric:tabular-nums;letter-spacing:-1px;color:var(--accent)}
 .cnn-summary section+section .cnn-reading strong{color:var(--gold)}
 .cnn-reading span{font-size:12px;font-weight:500;color:var(--ink)}
+.cnn-sentiment-panel [data-fear-layer="extreme-fear"]{--cnn-layer-bg:#f5dfe3;--cnn-layer-ink:#8f303e}
+.cnn-sentiment-panel [data-fear-layer="fear"]{--cnn-layer-bg:#fff0dc;--cnn-layer-ink:#8b5b16}
+.cnn-sentiment-panel [data-fear-layer="neutral"]{--cnn-layer-bg:#edf0f2;--cnn-layer-ink:#52626e}
+.cnn-sentiment-panel [data-fear-layer="greed"]{--cnn-layer-bg:#e4efe4;--cnn-layer-ink:#476b4d}
+.cnn-sentiment-panel [data-fear-layer="extreme-greed"]{--cnn-layer-bg:#d4e6e0;--cnn-layer-ink:#245c4c}
+.cnn-reading strong[data-fear-layer]{color:var(--cnn-layer-ink,var(--accent))}
+.cnn-reading .cnn-layer-badge{padding:3px 7px;border-radius:4px;background:var(--cnn-layer-bg);color:var(--cnn-layer-ink)}
+.cnn-layer-badge:empty{display:none}
+.cnn-fear-now{display:table;margin:0 0 12px;padding:5px 9px;border-radius:4px;background:var(--cnn-layer-bg);color:var(--cnn-layer-ink);font-size:12px;font-weight:500;line-height:1.6}
+.cnn-fear-now[hidden]{display:none}
+.cnn-fear-band{fill:var(--cnn-layer-bg)}
+.cnn-fear-latest{fill:var(--cnn-layer-ink);stroke:#fff;stroke-width:2}
+.cnn-layer-legend{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;list-style:none;padding:0;margin:10px 0 0}
+.cnn-layer-legend li{min-width:0;text-align:center;background:var(--cnn-layer-bg);color:var(--cnn-layer-ink);padding:7px 3px;border:1px solid transparent;border-radius:4px;line-height:1.5;font-size:11px}
+.cnn-layer-legend li[aria-current="true"]{border-color:var(--cnn-layer-ink);box-shadow:inset 0 -2px var(--cnn-layer-ink);font-weight:600}
+.cnn-layer-legend small{display:block;font-size:10px;font-weight:400;font-variant-numeric:tabular-nums}
 .cnn-updated{font-size:11px;color:var(--muted);line-height:1.8;margin:0;overflow-wrap:anywhere}
 .cnn-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0 22px}
 .cnn-toolbar>span{font-size:11px;color:var(--muted)}
@@ -52,4 +68,7 @@
   .cnn-plot h3{display:block}
   .cnn-plot h3 small{display:block;margin-top:4px}
   .cnn-inspector{padding:10px 11px}
+  .cnn-layer-legend{gap:3px}
+  .cnn-layer-legend li{font-size:10px;padding:6px 2px}
+  .cnn-layer-legend small{font-size:9px}
 }
