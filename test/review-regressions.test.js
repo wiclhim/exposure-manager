@@ -6,17 +6,17 @@ function harness(){
   function make(){
     const classes=new Set(),events={};let id='';
     return {events,children:[{hidden:false},{hidden:false}],dataset:{},style:{},value:'',textContent:'',hidden:false,innerHTML:'',
-      set id(value){id=value;nodes.set(value,this)},get id(){return id},append(){},insertBefore(){},querySelector:()=>make(),querySelectorAll:()=>[],
+      set id(value){id=value;nodes.set(value,this)},get id(){return id},append(){},insertBefore(){},click(){},remove(){},querySelector:()=>make(),querySelectorAll:()=>[],
       addEventListener:(name,callback)=>events[name]=callback,
       classList:{contains:value=>classes.has(value),toggle(value,on){if(on)classes.add(value);else classes.delete(value)},add:value=>classes.add(value),remove:value=>classes.delete(value)}};
   }
   const element=id=>{if(!nodes.has(id)){const node=make();node.id=id;}return nodes.get(id)};
-  const context={Date:Clock,IndexRisk:require('../risk-engine'),MarginData:require('../margin-data'),confirm:()=>true,window:{dispatchEvent(){}},document:{hidden:false,getElementById:element,createElement:make},localStorage:{getItem:()=>null},Event:class{constructor(type){this.type=type}},messages:[],writes:0};
+  const context={Date:Clock,IndexRisk:require('../risk-engine'),MarginData:require('../margin-data'),CnnSentiment:require('../cnn-sentiment'),confirm:()=>true,window:{dispatchEvent(){}},document:{hidden:false,getElementById:element,createElement:make,body:{appendChild(){}}},localStorage:{getItem:()=>null},Event:class{constructor(type){this.type=type}},messages:[],writes:0,Blob,URL:{createObjectURL(blob){context.download=blob;return 'blob:test'},revokeObjectURL(){}}};
   vm.createContext(context);vm.runInContext(fs.readFileSync(path.join(__dirname,'../market-quotes.js'),'utf8'),context);
   const source=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8').replace('  init();',`
     globalThis.reviewApi={set(value){state=value;persist=()=>{globalThis.writes++};renderAll=()=>{};renderSettings=()=>{};renderFamiliarSettings=()=>{};renderCashAdjustmentPreview=()=>{};notify=value=>globalThis.messages.push(value);refreshQuotes=async()=>true;},
       get:()=>state,live:(symbol,quote)=>liveMarketQuotes.set(symbol,quote),market:marketQuote,
-      stream(){marketStream={readyState:1,close(){}}},apply:applyShioajiQuotes,familiar:initFamiliarSettings,restore:restoreData,
+      stream(){marketStream={readyState:1,close(){}}},apply:applyShioajiQuotes,familiar:initFamiliarSettings,restore:restoreData,backup:backupData,
       status(value,delayed){shioajiStatus=value;shioajiQuoteDelayed=delayed;updateApiStatusUi();}
     };
   `);
@@ -56,6 +56,18 @@ check('delayed quotes never display a green status dot',()=>{
   await api.restore({text:async()=>JSON.stringify({holdings:[{symbol:'0050',quantity:-10}],settings:{}})});
   assert.equal(JSON.stringify(api.get()),before);assert.equal(context.writes,writes,'invalid backup data cannot partially overwrite the portfolio');
   console.log('PASS: legacy backup shapes, stale runtime cleanup and atomic invalid-import rejection');
+  const saved={version:1,fetchedAt:now,fear:{time:now-60000,value:35,rating:'fear'},putCall:{time:now-60000,value:.8,rating:'fear'},fearHistory:[],putCallHistory:[]};
+  context.window.exposureSentimentHistory.merge(saved);
+  api.backup();const exported=JSON.parse(await context.download.text());
+  assert.equal(exported.cnnSentiment.fear.value,35);assert.equal(exported.cnnSentiment.putCall.value,.8);
+  await api.restore({text:async()=>JSON.stringify({holdings:[],settings:{}})});
+  assert.equal(api.get().cnnSentiment.fear.value,35,'legacy backups preserve saved CNN history');
+  const newer=JSON.parse(JSON.stringify(exported));newer.cnnSentiment.fear={time:now,value:36,rating:'fear'};
+  await api.restore({text:async()=>JSON.stringify(newer)});
+  assert.equal(api.get().cnnSentiment.fear.value,36);
+  await api.restore({text:async()=>JSON.stringify(exported)});
+  assert.equal(api.get().cnnSentiment.fear.value,36,'older imports cannot replace newer source observations');
+  console.log('PASS: CNN current values/history export, legacy restore and newer-data merge');
   for(const failure of failures)console.error('FAIL: '+failure.name+' — '+failure.message);
   assert.equal(failures.length,0,'review findings must remain fixed');
 })().catch(error=>{console.error(error);process.exitCode=1});

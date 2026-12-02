@@ -3,7 +3,7 @@
   const STORE_KEY = 'exposureManager.v1';
   const defaults = {
     holdings: [], cash: 0, history: [], quoteCache: {}, marketHistory: null, indexHistory: [],
-    marginHistory: [], vixHistory: [], holdingHighs: {},
+    marginHistory: [], vixHistory: [], cnnSentiment: null, holdingHighs: {},
     settings: { targetBeta: 1, tolerance: 10, target: { lever: 20, core: 60, cash: 20 }, refreshSeconds: 60, benchmark: '0050' }
   };
   let isRefreshing = false;
@@ -91,6 +91,7 @@
         indexHistory: IndexRisk.mergeDailyBars(parsed.indexHistory),
         marginHistory: MarginData.mergeHistory(parsed.marginHistory),
         vixHistory: mergeVixHistory([], parsed.vixHistory),
+        cnnSentiment: CnnSentiment.merge(parsed.cnnSentiment),
         quoteCache: object(parsed.quoteCache)?parsed.quoteCache:{},
         cashChanges: Array.isArray(parsed.cashChanges)?parsed.cashChanges:[],
         rebalanceLog: Array.isArray(parsed.rebalanceLog)?parsed.rebalanceLog:[]
@@ -1005,7 +1006,8 @@
       const indexHistory = IndexRisk.mergeDailyBars(state.indexHistory, data.indexHistory);
       const marginHistory = MarginData.mergeHistory(state.marginHistory, data.marginHistory);
       const vixHistory = mergeVixHistory(state.vixHistory, data.vixHistory);
-      state={...normalized,indexHistory,marginHistory,vixHistory,history:[...mergedHistory.values()]};
+      const cnnSentiment = CnnSentiment.merge(state.cnnSentiment,normalized.cnnSentiment);
+      state={...normalized,indexHistory,marginHistory,vixHistory,cnnSentiment,history:[...mergedHistory.values()]};
       resetPortfolioRuntime();
       persist();renderAll();renderSettings();
       window.dispatchEvent(new Event('exposure-market-history-changed'));
@@ -1525,6 +1527,10 @@
     }
   };
   window.exposureIndexQuote=indexQuoteReading;
+  window.exposureSentimentHistory={
+    read:()=>state.cnnSentiment,
+    merge(bundle){state.cnnSentiment=CnnSentiment.merge(state.cnnSentiment,bundle);persist();return state.cnnSentiment;}
+  };
   window.exposureVixQuote=()=>indexQuoteReading(MarketQuotes.VIX);
   window.exposureRefreshIndexQuote=()=>refreshQuotes(true);
   init();
