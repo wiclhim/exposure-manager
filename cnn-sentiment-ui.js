@@ -16,9 +16,9 @@
     </div>
     <div class="cnn-toolbar"><div class="cnn-ranges" role="group" aria-label="美股情緒走勢區間"><button type="button" data-cnn-range="60" aria-pressed="true">近60日</button><button type="button" data-cnn-range="120" aria-pressed="false">近120日</button><button type="button" data-cnn-range="252" aria-pressed="false">近一年</button></div><span id="cnnSentimentDates"></span></div>
     <section class="cnn-plot"><h3>恐懼貪婪指數走勢 <small>0–100 分，低分恐懼、高分貪婪</small></h3><div id="cnnFearChart" class="cnn-chart"></div></section>
-    <section class="cnn-plot cnn-put-plot"><h3>Put/Call 比率走勢 <small>5 日平均；虛線為 1.00 參考值</small></h3><div id="cnnPutChart" class="cnn-chart"></div></section>
+    <section class="cnn-plot cnn-put-plot"><h3>Put/Call 比率走勢 <small>5 日平均；虛線為 1.00 參考值</small></h3><p id="cnnPutCoverage" class="cnn-coverage"></p><div id="cnnPutChart" class="cnn-chart"></div></section>
     <div class="cnn-inspector"><label for="cnnSentimentCursor">查看日期</label><input id="cnnSentimentCursor" type="range" min="0" max="0" value="0" disabled/><output id="cnnSentimentInspect" for="cnnSentimentCursor" aria-live="polite"></output></div>
-    <details class="cnn-explanation"><summary>指標與更新方式</summary><p>恐懼貪婪指數綜合七項美股指標。Put/Call 顯示 CNN 的 5 日平均賣權／買權比率，與 0–100 分的情緒評分不同。</p><p>日期依美東時間，同一資料日保留最新一筆。近60日、近120日以資料日計算；近一年取最新資料日往前一年。缺值留白、不補造數值。</p><p>總覽在前景時每15分鐘檢查，背景暫停。已儲存走勢會包含在「匯出完整備份」中；更新失敗時保留原資料及來源時間。這是市場觀察資料，採用 Beta 建議仍由你確認。</p></details>
+    <details class="cnn-explanation"><summary>指標與更新方式</summary><p>恐懼貪婪指數綜合七項美股指標。Put/Call 顯示 CNN 的 5 日平均賣權／買權比率，與 0–100 分的情緒評分不同。</p><p>圖表保留 CNN 日線的日期標記，同一資料日保留最新一筆；上方另列來源更新的美東與台灣時間。兩種指標可能有不同資料日期，未提供的日期留白、不補線。近60日、近120日以資料日計算；近一年取最新資料日往前一年。</p><p>總覽在前景時每15分鐘檢查，背景暫停。已儲存走勢會包含在「匯出完整備份」中；更新失敗時保留原資料及來源時間。這是市場觀察資料，採用 Beta 建議仍由你確認。</p></details>
     <p class="cnn-source">資料來源：<a href="https://edition.cnn.com/markets/fear-and-greed" target="_blank" rel="noopener noreferrer">CNN Fear &amp; Greed Index</a></p>`;
   document.querySelector('.margin-panel').insertAdjacentElement('afterend',panel);
   const $=id=>document.getElementById(id);
@@ -55,7 +55,7 @@
   function inspect(index){
     if(!visible.dates.length){$('cnnSentimentInspect').textContent='取得資料後，可拖曳查看日期。';return;}
     selected=Math.max(0,Math.min(visible.dates.length-1,index));
-    const text=`${visible.dates[selected]}（美東）｜恐懼貪婪 ${format(visible.fear[selected],1)}｜Put/Call ${format(visible.putCall[selected],2)}`;
+    const text=`${visible.dates[selected]}（CNN資料日）｜恐懼貪婪 ${visible.fear[selected]==null?'CNN 未提供':format(visible.fear[selected],1)}｜Put/Call ${visible.putCall[selected]==null?'CNN 未提供':format(visible.putCall[selected],2)}`;
     $('cnnSentimentInspect').textContent=text;$('cnnSentimentCursor').value=selected;$('cnnSentimentCursor').setAttribute('aria-valuetext',text);
     for(const svg of panel.querySelectorAll('[data-cnn-chart]')){
       const key=svg.dataset.cnnChart,value=visible[key][selected];
@@ -71,7 +71,10 @@
     $('cnnPutRating').textContent=data?.putCall?CnnSentiment.ratingLabel(data.putCall.rating):'';
     $('cnnFearTime').textContent=sourceTime(data?.fear?.time);$('cnnPutTime').textContent=sourceTime(data?.putCall?.time);
     visible=CnnSentiment.view(data,range);
-    $('cnnSentimentDates').textContent=visible.dates.length?`${visible.dates[0]} — ${visible.dates.at(-1)}（美東）`:'';
+    $('cnnSentimentDates').textContent=visible.dates.length?`${visible.dates[0]} — ${visible.dates.at(-1)}（CNN資料日）`:'';
+    const missing=visible.putCall.filter(value=>value==null).length;
+    $('cnnPutCoverage').textContent=visible.dates.length&&missing?`本區間有 ${missing} 個日期 CNN 未提供 Put/Call，圖表留白；兩種指標的更新日可能不同。`:'';
+    $('cnnPutCoverage').hidden=!missing;
     for(const button of panel.querySelectorAll('[data-cnn-range]'))button.setAttribute('aria-pressed',String(Number(button.dataset.cnnRange)===range));
     $('cnnFearChart').innerHTML=chart(visible.fear,'fear');$('cnnPutChart').innerHTML=chart(visible.putCall,'putCall');
     $('cnnSentimentCursor').disabled=!visible.dates.length;$('cnnSentimentCursor').max=Math.max(0,visible.dates.length-1);

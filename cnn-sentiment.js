@@ -2,14 +2,15 @@
   'use strict';
   const URL='https://production.dataviz.cnn.io/index/fearandgreed/graphdata';
   const RATINGS={'extreme fear':'極度恐懼',fear:'恐懼',neutral:'中性',greed:'貪婪','extreme greed':'極度貪婪'};
-  const dateFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
   function timestamp(value,now=Date.now()){
     const time=typeof value==='number'?value:typeof value==='string'?Date.parse(value):NaN;
     return Number.isFinite(time)&&time>0&&time<=now+300000?time:null;
   }
   function dateOf(time){
-    const parts=Object.fromEntries(dateFormat.formatToParts(new Date(time)).map(part=>[part.type,part.value]));
-    return `${parts.year}-${parts.month}-${parts.day}`;
+    // CNN encodes daily date labels at UTC midnight. Converting those labels
+    // to New York time incorrectly turns Monday observations into Sunday.
+    // Source update times are still formatted separately in both timezones.
+    return new Date(time).toISOString().slice(0,10);
   }
   function number(value){return typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=100;}
   function observation(row,now){

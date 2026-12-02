@@ -15,6 +15,7 @@
   let vixData = [];
   let vixRows = [];
   let vixFailed = false;
+  let marginRows = [], selectedMarginDate = null;
 
   function visibleRows(rows) {
     const latest=rows.at(-1);
@@ -85,14 +86,26 @@
       renderVix();
     }
   }
-  function inspect(i){const row=payload&&visibleRows(payload.data)[i];if(row)$('marginInspect').textContent=`${row.date}｜融資 ${fmt(row.balance)} 億元｜日增減 ${signed(row.change)} 億元｜20 日均線 ${fmt(row.ma20)} 億元｜融資維持率 ${row.financingRate==null?'未提供':fmt(row.financingRate)+'%'}`;}
+  function inspect(index){
+    if(!marginRows.length||!Number.isFinite(index))return;
+    const i=Math.max(0,Math.min(marginRows.length-1,Math.round(index))),row=marginRows[i];
+    selectedMarginDate=row.date;
+    const money=value=>value==null?'未提供':`${fmt(value)} 億元`;
+    const text=`${row.date}｜融資 ${money(row.balance)}（上市 ${money(row.listedBalance)}／上櫃 ${money(row.otcBalance)}）｜日增減 ${row.change==null?'未提供':signed(row.change)+' 億元'}｜20 日均線 ${money(row.ma20)}｜融資維持率 ${row.financingRate==null?'未提供':fmt(row.financingRate)+'%'}`;
+    $('marginInspect').textContent=text;
+    $('marginCursor').value=i;$('marginCursor').setAttribute('aria-valuetext',text);
+    const left=mobile?90:72,right=mobile?460:818,x=left+i/Math.max(1,marginRows.length-1)*(right-left);
+    $('marginDateGuide').setAttribute('x1',x);$('marginDateGuide').setAttribute('x2',x);
+  }
   function render(){
     if(!payload){
+      marginRows=[];selectedMarginDate=null;
       $('marginStatus').textContent='尚無融資日線，可按「更新資料」取得。';
       $('marginContent').textContent='';
       return;
     }
     const all=payload.data,rows=visibleRows(all),s=MarginData.summary(all),last=s.last;
+    marginRows=rows;
     const rangeLabel=range===252?'近一年':`近 ${range} 個交易日`;
     const annual=MarginData.annualHigh(all);
     const stale=last&&(Date.now()-Date.parse(last.date+'T00:00:00+08:00'))/86400000>7;
@@ -135,9 +148,11 @@
       });
     }else svg+=`<text x="${left}" y="432">${payload.maintenance?.error?'維持率暫時無法取得':'此區間尚無融資維持率資料'}</text>`;
     [...new Set([0,Math.round((rows.length-1)/3),Math.round((rows.length-1)*2/3),rows.length-1])].forEach(i=>svg+=`<text x="${x(i)}" y="530" text-anchor="middle">${rows[i].date.slice(5).replace('-','/')}</text>`);
-    rows.forEach((r,i)=>svg+=`<rect data-margin-point="${i}" x="${x(i)-plotWidth/2/Math.max(1,rows.length-1)}" y="18" width="${plotWidth/Math.max(1,rows.length-1)}" height="490" fill="transparent"><title>${r.date} · 融資 ${fmt(r.balance)} 億元 · 日增減 ${signed(r.change)} 億元 · 維持率 ${r.financingRate==null?'未提供':fmt(r.financingRate)+'%'}</title></rect>`);
-    $('marginContent').innerHTML=`<div class="margin-summary"><div><span>融資餘額</span><strong>${fmt(last?.balance)}<small> 億元</small></strong><small>${last?`上市 ${fmt(last.listedBalance)} ＋ 上櫃 ${fmt(last.otcBalance)}`:"等待合計資料"}</small></div><div><span>單日增減</span><strong style="color:${color(s.dayChange)}">${signed(s.dayChange)}<small> 億元</small></strong><small>上市 ${signed(s.listedDayChange)} 億元<br>上櫃 ${signed(s.otcDayChange)} 億元</small><small>${s.dayPercent==null?'資料不足':signed(s.dayPercent)+'%'}</small></div><div><span>近 5 個交易日增減</span><strong style="color:${color(s.fiveChange)}">${signed(s.fiveChange)}<small> 億元</small></strong><small>${s.fivePercent==null?'資料不足':signed(s.fivePercent)+'%'}</small></div><div><span>距近一年最高餘額</span><strong id="marginYearDistance">${annual.distance==null?'—':annual.distance.toFixed(2)+'%'}</strong><small id="marginYearHigh">${annual.high?`最高 ${fmt(annual.high.balance)} 億元<br>${annual.high.date}`:'等待完整近一年資料'}</small></div></div><div class="margin-toolbar"><div class="index-range">${[60,120,252].map(n=>`<button type="button" data-margin-days="${n}" aria-pressed="${range===n}">${n===252?'近一年':`近 ${n} 日`}</button>`).join('')}</div><span>${rows[0].date} — ${rows.at(-1).date}</span></div><p id="marginCoverage" class="margin-note">${rangeLabel}：融資合計 ${balanceCount} 筆、維持率 ${rates.length} 筆。${annual.complete?'':' 近一年融資餘額資料未齊，暫無高點比較。'}${balanceCount<rows.length?' 缺少同日上市或上櫃資料的日期留白。':''}${payload.otcError?' 櫃買中心暫時無法重新查詢，顯示已取得資料。':''}${rates.length<rows.length?'未取得的融資維持率日期留白。':''}${payload.maintenance?.error?' 維持率本次更新失敗，顯示已儲存資料。':''}${payload.historyIncomplete||payload.maintenance?.historyIncomplete?' 歷史資料補取未完整，暫顯示已取得部分。':''}</p><div class="margin-chart"><svg viewBox="0 0 ${chartWidth} 545" role="img" aria-label="上市櫃融資餘額、20 日均線、單日增減及上市櫃融資維持率（FinLab 估算）趨勢">${svg}</svg></div><div class="margin-legend"><span>綠線：融資餘額</span><span>金色虛線：20 日均線</span><span>柱狀：紅增／綠減</span><span class="maintenance-legend">紫線：上市櫃融資維持率（FinLab 估算）</span></div><p id="marginInspect" class="margin-inspect" role="status"></p><p class="margin-note">滑過或點選圖表可查看當日數字。日增減為相鄰資料日餘額之差；近 5 日比較最新與 5 個交易日前。近一年高點採最新資料日往前 364 日的最高融資合計。均線不足 20 筆時不繪製。融資維持率採 FinLab 的同一來源歷史序列，以融資股票市值除以上市櫃融資金額估算。缺少的日期留白。</p>`;
-    inspect(rows.length-1);
+    svg+=`<line id="marginDateGuide" x1="${right}" x2="${right}" y1="18" y2="508" stroke="#9da6ac" stroke-width="1" stroke-dasharray="3 4"/>`;
+    rows.forEach((r,i)=>svg+=`<rect data-margin-point="${i}" x="${Math.max(left,x(i)-plotWidth/2/Math.max(1,rows.length-1))}" y="18" width="${Math.min(right,x(i)+plotWidth/2/Math.max(1,rows.length-1))-Math.max(left,x(i)-plotWidth/2/Math.max(1,rows.length-1))}" height="490" fill="transparent"><title>${r.date} · 融資 ${fmt(r.balance)} 億元 · 日增減 ${signed(r.change)} 億元 · 維持率 ${r.financingRate==null?'未提供':fmt(r.financingRate)+'%'}</title></rect>`);
+    $('marginContent').innerHTML=`<div class="margin-summary"><div><span>融資餘額</span><strong>${fmt(last?.balance)}<small> 億元</small></strong><small>${last?`上市 ${fmt(last.listedBalance)} ＋ 上櫃 ${fmt(last.otcBalance)}`:"等待合計資料"}</small></div><div><span>單日增減</span><strong style="color:${color(s.dayChange)}">${signed(s.dayChange)}<small> 億元</small></strong><small>上市 ${signed(s.listedDayChange)} 億元<br>上櫃 ${signed(s.otcDayChange)} 億元</small><small>${s.dayPercent==null?'資料不足':signed(s.dayPercent)+'%'}</small></div><div><span>近 5 個交易日增減</span><strong style="color:${color(s.fiveChange)}">${signed(s.fiveChange)}<small> 億元</small></strong><small>${s.fivePercent==null?'資料不足':signed(s.fivePercent)+'%'}</small></div><div><span>距近一年最高餘額</span><strong id="marginYearDistance">${annual.distance==null?'—':annual.distance.toFixed(2)+'%'}</strong><small id="marginYearHigh">${annual.high?`最高 ${fmt(annual.high.balance)} 億元<br>${annual.high.date}`:'等待完整近一年資料'}</small></div></div><div class="margin-toolbar"><div class="index-range">${[60,120,252].map(n=>`<button type="button" data-margin-days="${n}" aria-pressed="${range===n}">${n===252?'近一年':`近 ${n} 日`}</button>`).join('')}</div><span>${rows[0].date} — ${rows.at(-1).date}</span></div><p id="marginCoverage" class="margin-note">${rangeLabel}：融資合計 ${balanceCount} 筆、維持率 ${rates.length} 筆。${annual.complete?'':' 近一年融資餘額資料未齊，暫無高點比較。'}${balanceCount<rows.length?' 缺少同日上市或上櫃資料的日期留白。':''}${payload.otcError?' 櫃買中心暫時無法重新查詢，顯示已取得資料。':''}${rates.length<rows.length?'未取得的融資維持率日期留白。':''}${payload.maintenance?.error?' 維持率本次更新失敗，顯示已儲存資料。':''}${payload.historyIncomplete||payload.maintenance?.historyIncomplete?' 歷史資料補取未完整，暫顯示已取得部分。':''}</p><div class="margin-chart"><svg viewBox="0 0 ${chartWidth} 545" role="img" aria-label="上市櫃融資餘額、20 日均線、單日增減及上市櫃融資維持率（FinLab 估算）趨勢">${svg}</svg></div><div class="margin-legend"><span>綠線：融資餘額</span><span>金色虛線：20 日均線</span><span>柱狀：紅增／綠減</span><span class="maintenance-legend">紫線：上市櫃融資維持率（FinLab 估算）</span></div><div class="margin-inspector"><label for="marginCursor">查看日期</label><input id="marginCursor" type="range" min="0" max="${rows.length-1}" value="${rows.length-1}" step="1"/><output id="marginInspect" class="margin-inspect" for="marginCursor" aria-live="polite"></output></div><p class="margin-note">拖曳「查看日期」、滑過或點選圖表可查看當日數字。日增減為相鄰資料日餘額之差；近 5 日比較最新與 5 個交易日前。近一年高點採最新資料日往前 364 日的最高融資合計。均線不足 20 筆時不繪製。融資維持率採 FinLab 的同一來源歷史序列，以融資股票市值除以上市櫃融資金額估算。缺少的日期留白。</p>`;
+    const selected=rows.findIndex(row=>row.date===selectedMarginDate);
+    inspect(selected<0?rows.length-1:selected);
   }
   function renderMargin(rows, metadata={}) {
     const data=rows.map(row=>({...row,financingRate:row.financingSource==='FinLab'?row.financingRate:null}));
@@ -177,6 +192,7 @@
     finally { refreshing=false;button.disabled = false; }
   }
   panel.addEventListener('click',e=>{const button=e.target.closest('[data-margin-days]');if(button){range=Number(button.dataset.marginDays);render();renderVix();}const point=e.target.closest('[data-margin-point]');if(point)inspect(Number(point.dataset.marginPoint));});
+  panel.addEventListener('input',event=>{if(event.target.id==='marginCursor')inspect(Number(event.target.value));});
   panel.addEventListener('pointermove',e=>{const point=e.target.closest('[data-margin-point]');if(point)inspect(Number(point.dataset.marginPoint));});
   function selectVixPoint(event) {
     const point = event.target.closest('[data-vix-point]');

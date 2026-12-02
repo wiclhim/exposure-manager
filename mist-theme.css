@@ -1,18 +1,18 @@
 /* Existing application behavior lives in the legacy layer; this layer owns the
    approved mist white, wine red and muted gold visual system. */
-@import url('/install.css?v=10c0bbe4f0c44d89a3d3') layer(legacy);
-@import url('/styles.css?v=10c0bbe4f0c44d89a3d3') layer(legacy);
-@import url('/settings.css?v=10c0bbe4f0c44d89a3d3') layer(legacy);
-@import url('/rebalance.css?v=10c0bbe4f0c44d89a3d3') layer(legacy);
-@import url('/beta-card.css?v=10c0bbe4f0c44d89a3d3') layer(legacy);
-@import url('/rebalance-display.css?v=10c0bbe4f0c44d89a3d3') layer(legacy);
-@import url('/rebalance-display-final.css?v=10c0bbe4f0c44d89a3d3') layer(legacy);
-@import url('/page-colors.css?v=10c0bbe4f0c44d89a3d3') layer(legacy);
-@import url('/index-signals.css?v=10c0bbe4f0c44d89a3d3') layer(legacy);
-@import url('/overheat.css?v=10c0bbe4f0c44d89a3d3') layer(legacy);
-@import url('/margin.css?v=10c0bbe4f0c44d89a3d3') layer(legacy);
-@import url('/mobile-layout.css?v=10c0bbe4f0c44d89a3d3') layer(legacy);
-@import url('/cnn-sentiment.css?v=10c0bbe4f0c44d89a3d3');
+@import url('/install.css?v=e0948530afa5f8bee799') layer(legacy);
+@import url('/styles.css?v=e0948530afa5f8bee799') layer(legacy);
+@import url('/settings.css?v=e0948530afa5f8bee799') layer(legacy);
+@import url('/rebalance.css?v=e0948530afa5f8bee799') layer(legacy);
+@import url('/beta-card.css?v=e0948530afa5f8bee799') layer(legacy);
+@import url('/rebalance-display.css?v=e0948530afa5f8bee799') layer(legacy);
+@import url('/rebalance-display-final.css?v=e0948530afa5f8bee799') layer(legacy);
+@import url('/page-colors.css?v=e0948530afa5f8bee799') layer(legacy);
+@import url('/index-signals.css?v=e0948530afa5f8bee799') layer(legacy);
+@import url('/overheat.css?v=e0948530afa5f8bee799') layer(legacy);
+@import url('/margin.css?v=e0948530afa5f8bee799') layer(legacy);
+@import url('/mobile-layout.css?v=e0948530afa5f8bee799') layer(legacy);
+@import url('/cnn-sentiment.css?v=e0948530afa5f8bee799');
 
 :root {
   --paper:#f3f5f6; --white:#fff; --ink:#25313a; --muted:#64717b;
@@ -217,6 +217,10 @@ td { color:#3d4b55; font:400 13px var(--font-ui); padding:16px 12px; border-colo
 .margin-panel>p,.margin-panel>small,.margin-note,.margin-inspect,.margin-vix small,.margin-panel .margin-toolbar>span { color:var(--muted); font-family:var(--font-ui); line-height:1.9; }
 .margin-panel a { color:var(--accent); }
 .margin-inspect { background:#f4f6f7; border-radius:7px; }
+.margin-inspector { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:8px 12px; background:#f4f6f7; border-radius:7px; padding:12px 14px; margin-top:14px; font:12px var(--font-ui); }
+.margin-inspector label { color:var(--muted); white-space:nowrap; }
+.margin-inspector input { width:100%; min-width:0; margin:0; accent-color:var(--accent); }
+.margin-inspector .margin-inspect { grid-column:1/-1; padding:0; margin:0; min-height:0; line-height:1.9; font-size:12px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .margin-chart svg { font-family:var(--font-ui); }
 .margin-vix { border-color:var(--line); }
 .margin-vix h3 { color:var(--ink); font-size:15px; }

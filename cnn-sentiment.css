@@ -19,6 +19,7 @@
 .cnn-ranges button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);font-weight:600}
 .cnn-plot h3{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px!important;margin:0 0 12px}
 .cnn-plot h3 small{font-size:11px;font-weight:400;color:var(--muted)}
+.cnn-coverage{font-size:11px;color:var(--muted);line-height:1.8;margin:0 0 12px}
 .cnn-put-plot{border-top:1px solid var(--line);padding-top:20px;margin-top:17px}
 .cnn-chart{min-width:0;width:100%;color:var(--muted)}
 .cnn-chart svg{display:block;width:100%;height:auto;font:11px var(--font-ui);fill:var(--muted);overflow:visible}

@@ -1,0 +1,21 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),MarginData=require('../margin-data');
+const nodes=new Map(),created=[];
+function node(){const events={},attrs={};const el={events,attrs,innerHTML:'',textContent:'',value:'',setAttribute:(key,value)=>attrs[key]=String(value),addEventListener:(name,fn)=>events[name]=fn,insertAdjacentElement(){},replaceChildren(){}};created.push(el);return el;}
+const element=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};
+const days=Array.from({length:150},(_,i)=>new Date(Date.parse('2026-07-01')+i*86400000).toISOString().slice(0,10));
+const stored=MarginData.mergeHistory(days.map((date,i)=>({date,listedBalance:4000+i,otcBalance:i===100?null:1000,financingRate:i===100?null:150+i/10,financingSource:'FinLab'})));
+const context={MarginData,MarketQuotes:{},CustomEvent:class{},sessionStorage:{getItem:()=>null,removeItem(){}},document:{getElementById:element,querySelector:node,createElement:node,addEventListener(){}},window:{matchMedia:()=>({matches:true,addEventListener(){}}),addEventListener(){},dispatchEvent(){},exposureMarginHistory:{readMargin:()=>stored,readVix:()=>[]}},setInterval(){},fetch(){throw Error('inspecting dates must not fetch')}};
+const source=fs.readFileSync(require.resolve('../margin-ui'),'utf8').replace(/\r\n/g,'\n').replace('  refreshCharts();\n})();','  globalThis.review={inspect,renderMargin,range(value){range=value;render();}};\n})();');
+vm.createContext(context);vm.runInContext(source,context);
+const api=context.review,panel=created.find(el=>el.innerHTML.includes('marginStatus'));
+assert.match(element('marginContent').innerHTML,/id="marginCursor"[^>]+max="59"/);
+api.inspect(0);assert.match(element('marginInspect').textContent,new RegExp(days[90]));assert.equal(element('marginCursor').value,0);assert.equal(element('marginDateGuide').attrs.x1,'90');
+panel.events.input({target:{id:'marginCursor',value:'10'}});
+assert.match(element('marginInspect').textContent,new RegExp(days[100]));assert.match(element('marginInspect').textContent,/融資 未提供/);assert.match(element('marginInspect').textContent,/融資維持率 未提供/);assert.match(element('marginCursor').attrs['aria-valuetext'],/上櫃 未提供/);
+api.inspect(10000);assert.equal(element('marginCursor').value,59);assert.equal(element('marginDateGuide').attrs.x1,'460');
+api.range(120);assert.match(element('marginContent').innerHTML,/id="marginCursor"[^>]+max="119"/);api.inspect(0);assert.match(element('marginInspect').textContent,new RegExp(days[30]));
+api.range(60);assert.equal(element('marginCursor').value,59,'a selection outside the smaller range falls back to the latest date');
+api.range(252);assert.match(element('marginContent').innerHTML,/id="marginCursor"[^>]+max="149"/);api.inspect(50);const selected=element('marginInspect').textContent;api.renderMargin(stored);assert.equal(element('marginInspect').textContent,selected,'updates preserve an inspected date');
+api.renderMargin([]);assert.equal(element('marginContent').textContent,'');api.inspect(1);
+api.renderMargin(stored.slice(-1));api.inspect(-99);assert.equal(element('marginCursor').value,0);assert.equal(element('marginDateGuide').attrs.x1,'90');assert.match(element('marginInspect').textContent,/上市 4,149.00 億元/);
+console.log('PASS: margin slider/guide, date selection, missing fields, range clamps, refresh selection, empty/single-day history and no API calls');
