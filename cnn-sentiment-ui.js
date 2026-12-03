@@ -14,6 +14,13 @@
       <section><h3>恐懼貪婪指數</h3><p class="cnn-reading"><strong id="cnnFearValue">—</strong><span id="cnnFearRating" class="cnn-layer-badge"></span></p><p class="cnn-updated" id="cnnFearTime"></p></section>
       <section><h3>Put/Call 比率</h3><p class="cnn-reading"><strong id="cnnPutValue">—</strong><span id="cnnPutRating"></span></p><p class="cnn-updated" id="cnnPutTime"></p></section>
     </div>
+    <aside class="cnn-personal-notes" aria-labelledby="cnnPersonalNotesTitle">
+      <h3 id="cnnPersonalNotesTitle">我的操作備註</h3>
+      <ul>
+        <li><strong>全力做多</strong> · 恐懼貪婪指數 &lt; 15，且 <span class="cnn-note-condition">Put/Call &gt; 0.90</span>。</li>
+        <li><strong>提高現金比例</strong> · 恐懼貪婪指數 &gt; 55，且 <span class="cnn-note-condition">Put/Call &lt; 0.65</span>。</li>
+      </ul>
+    </aside>
     <div class="cnn-toolbar"><div class="cnn-ranges" role="group" aria-label="美股情緒走勢區間"><button type="button" data-cnn-range="60" aria-pressed="true">近60日</button><button type="button" data-cnn-range="120" aria-pressed="false">近120日</button><button type="button" data-cnn-range="252" aria-pressed="false">近一年</button></div><span id="cnnSentimentDates"></span></div>
     <section class="cnn-plot"><h3>恐懼貪婪指數走勢 <small>0–100 分，低分恐懼、高分貪婪</small></h3><p id="cnnFearNow" class="cnn-fear-now"></p><div id="cnnFearChart" class="cnn-chart"></div><ol id="cnnFearLegend" class="cnn-layer-legend" aria-label="恐懼貪婪五層分界">${CnnSentiment.FEAR_LAYERS.map(layer=>`<li data-fear-layer="${layer.id}" aria-current="false"><span>${layer.label}</span><small>${layer.range.replace('<','&lt;')}</small></li>`).join('')}</ol></section>
     <section class="cnn-plot cnn-put-plot"><h3>Put/Call 比率走勢 <small>5 日平均；虛線為 1.00 參考值</small></h3><p id="cnnPutCoverage" class="cnn-coverage"></p><div id="cnnPutChart" class="cnn-chart"></div></section>
