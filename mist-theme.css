@@ -1,18 +1,18 @@
 /* Existing application behavior lives in the legacy layer; this layer owns the
    approved mist white, wine red and muted gold visual system. */
-@import url('/install.css?v=9d00ed3e62b74e6328f8') layer(legacy);
-@import url('/styles.css?v=9d00ed3e62b74e6328f8') layer(legacy);
-@import url('/settings.css?v=9d00ed3e62b74e6328f8') layer(legacy);
-@import url('/rebalance.css?v=9d00ed3e62b74e6328f8') layer(legacy);
-@import url('/beta-card.css?v=9d00ed3e62b74e6328f8') layer(legacy);
-@import url('/rebalance-display.css?v=9d00ed3e62b74e6328f8') layer(legacy);
-@import url('/rebalance-display-final.css?v=9d00ed3e62b74e6328f8') layer(legacy);
-@import url('/page-colors.css?v=9d00ed3e62b74e6328f8') layer(legacy);
-@import url('/index-signals.css?v=9d00ed3e62b74e6328f8') layer(legacy);
-@import url('/overheat.css?v=9d00ed3e62b74e6328f8') layer(legacy);
-@import url('/margin.css?v=9d00ed3e62b74e6328f8') layer(legacy);
-@import url('/mobile-layout.css?v=9d00ed3e62b74e6328f8') layer(legacy);
-@import url('/cnn-sentiment.css?v=9d00ed3e62b74e6328f8');
+@import url('/install.css?v=3f4757a2ddfc21b1ac96') layer(legacy);
+@import url('/styles.css?v=3f4757a2ddfc21b1ac96') layer(legacy);
+@import url('/settings.css?v=3f4757a2ddfc21b1ac96') layer(legacy);
+@import url('/rebalance.css?v=3f4757a2ddfc21b1ac96') layer(legacy);
+@import url('/beta-card.css?v=3f4757a2ddfc21b1ac96') layer(legacy);
+@import url('/rebalance-display.css?v=3f4757a2ddfc21b1ac96') layer(legacy);
+@import url('/rebalance-display-final.css?v=3f4757a2ddfc21b1ac96') layer(legacy);
+@import url('/page-colors.css?v=3f4757a2ddfc21b1ac96') layer(legacy);
+@import url('/index-signals.css?v=3f4757a2ddfc21b1ac96') layer(legacy);
+@import url('/overheat.css?v=3f4757a2ddfc21b1ac96') layer(legacy);
+@import url('/margin.css?v=3f4757a2ddfc21b1ac96') layer(legacy);
+@import url('/mobile-layout.css?v=3f4757a2ddfc21b1ac96') layer(legacy);
+@import url('/cnn-sentiment.css?v=3f4757a2ddfc21b1ac96');
 
 :root {
   --paper:#f3f5f6; --white:#fff; --ink:#25313a; --muted:#64717b;
@@ -249,6 +249,11 @@ td { color:#3d4b55; font:400 13px var(--font-ui); padding:16px 12px; border-colo
 .index-indicators h3 { color:var(--ink); }
 .index-indicators p { color:var(--muted); }
 .index-indicators svg { font-family:var(--font-ui); }
+.index-indicator-date { font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.index-indicator-inspector { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:8px 12px; padding:12px 14px; margin-top:14px; border-radius:7px; background:#f4f6f7; font:12px var(--font-ui); }
+.index-indicator-inspector label { white-space:nowrap; color:var(--muted); }
+.index-indicator-inspector input { width:100%; min-width:0; margin:0; accent-color:var(--accent); }
+.index-indicator-inspector output { grid-column:1/-1; color:var(--ink); line-height:1.9; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 
 /* The same controls and vocabulary continue in rebalance, history and settings. */
 .page-intro h2 { color:var(--ink); font-size:18px; }

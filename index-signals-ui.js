@@ -6,6 +6,7 @@
   let config;try{config=JSON.parse(localStorage.getItem(KEY)||'{}');}catch{config={};}
   let range=60,live=window.exposureIndexQuote?.(),loading=false,lastFetch=0,historyVersion=0;
   let liveBar=MarketQuotes.shioajiIndexBar(live), closingBar=liveBar?.closed?liveBar:null, signalRows=null;
+  let indicatorRows = [], indicatorDate = null;
   if(config.baselinePreset!=='1.30'){config.baseline=1.3;config.baselinePreset='1.30';localStorage.setItem(KEY,JSON.stringify(config));}
   const panel=document.createElement('article');panel.className='panel index-signals-panel';
   panel.innerHTML='<div class="panel-top"><div><div class="section-label">TAIEX · BETA GUIDE</div><h2>Beta 調整建議</h2></div><button class="secondary-button small" id="indexSignalsRefresh">更新指數</button></div><p id="indexSignalsStatus">正在取得加權指數日線…</p><p id="indexSignalsLive" hidden></p><p id="indexSignalsPreview" hidden></p><div id="indexSignalsContent"></div><details id="betaHistoryDetails" class="beta-fold"><summary>歷史驗證與比較</summary><p class="beta-note">試行規則可能增加交易成本、錯過漲幅，歷史結果不保證未來績效。</p><div id="betaHeatComparison"></div><div id="betaHistoryReports"></div></details>';
@@ -50,11 +51,59 @@
     let svg=[0,.5,1].map(f=>{const v=min+(max-min)*f;return `<line x1="45" x2="735" y1="${y(v)}" y2="${y(v)}" stroke="#e2e6dc"/><text x="40" y="${y(v)+4}" text-anchor="end">${v.toFixed(0)}</text>`;}).join('');
     keys.forEach((key,j)=>{if(key==='histogram'){rows.forEach((r,i)=>{if(r[key]!=null)svg+=`<rect x="${x(i)-2}" y="${Math.min(y(0),y(r[key]))}" width="4" height="${Math.max(1,Math.abs(y(r[key])-y(0)))}" fill="${r[key]>=0?'#789b87':'#c38c84'}"/>`;});}else svg+=`<polyline points="${rows.map((r,i)=>r[key]==null?'':`${x(i)},${y(r[key])}`).filter(Boolean).join(' ')}" fill="none" stroke="${colors[j]}" stroke-width="2"/>`;});
     [0,rows.length-1].forEach(i=>svg+=`<text x="${x(i)}" y="181" text-anchor="${i?'end':'start'}">${rows[i].date}</text>`);
-    return `<svg viewBox="0 0 760 190" role="img" aria-label="${keys.join('、')} 最近 ${rows.length} 個交易日走勢">${svg}</svg>`;
+    svg += '<line data-index-guide x1="735" x2="735" y1="18" y2="158" stroke="#9da6ac" stroke-dasharray="3 4"/>';
+    keys.forEach((key, index) => {
+      if (key !== 'histogram') svg += `<circle data-index-value="${key}" r="3.5" fill="${colors[index]}" stroke="#fff" stroke-width="1.5" visibility="hidden"/>`;
+    });
+    const step = 690 / Math.max(1, rows.length - 1);
+    rows.forEach((row, index) => {
+      const left = Math.max(45, x(index) - step / 2);
+      const right = Math.min(735, x(index) + step / 2);
+      svg += `<rect data-index-point="${index}" x="${left}" y="18" width="${right-left}" height="140" fill="transparent"><title>${row.date}</title></rect>`;
+    });
+    return `<svg viewBox="0 0 760 190" role="img" data-index-chart data-min="${min}" data-max="${max}" aria-label="${keys.join('、')} 最近 ${rows.length} 個交易日走勢">${svg}</svg>`;
+  }
+  function inspectIndicators(index) {
+    if (!indicatorRows.length || !Number.isFinite(index)) return;
+    const selected = Math.max(0, Math.min(indicatorRows.length - 1, Math.round(index)));
+    const row = indicatorRows[selected];
+    indicatorDate = row.date;
+    const text = `${row.date}｜收盤 ${fmtIndex(row.close)} 點｜K ${fmt(row.k)}／D ${fmt(row.d)}｜RSI ${fmt(row.rsi)}｜DIF ${fmt(row.dif)}／訊號 ${fmt(row.signal)}／MACD 柱 ${fmt(row.histogram)}`;
+    $('indexIndicatorInspect').textContent = text;
+    $('indexIndicatorCursor').value = selected;
+    $('indexIndicatorCursor').setAttribute('aria-valuetext', text);
+    $('indexIndicatorDate').textContent = `查看 ${row.date} · 收盤 ${fmtIndex(row.close)} 點`;
+    $('indexKdReading').textContent = `K ${fmt(row.k)} ／ D ${fmt(row.d)}`;
+    $('indexKdRelation').textContent = `綠線 K · 褐線 D${row.k==null||row.d==null?' · 等待足夠日線':row.k<row.d?' · K 位於 D 下方':row.k>row.d?' · K 位於 D 上方':' · K 與 D 相同'}`;
+    $('indexRsiReading').textContent = fmt(row.rsi);
+    $('indexMacdReading').textContent = `DIF ${fmt(row.dif)} · 訊號 ${fmt(row.signal)} · 柱 ${fmt(row.histogram)}`;
+    const x = 45 + selected / Math.max(1, indicatorRows.length - 1) * 690;
+    for (const svg of panel.querySelectorAll('[data-index-chart]')) {
+      const guide = svg.querySelector('[data-index-guide]');
+      guide.setAttribute('x1', x);
+      guide.setAttribute('x2', x);
+      const low = Number(svg.dataset.min), high = Number(svg.dataset.max);
+      for (const dot of svg.querySelectorAll('[data-index-value]')) {
+        const value = row[dot.dataset.indexValue];
+        dot.setAttribute('visibility', Number.isFinite(value) ? 'visible' : 'hidden');
+        if (Number.isFinite(value)) {
+          dot.setAttribute('cx', x);
+          dot.setAttribute('cy', 18 + (high - value) / (high - low || 1) * 140);
+        }
+      }
+    }
+    if (row.studyReady) {
+      const position = signalRows.findIndex(item => item.date === row.date);
+      const {advice, base} = adviceFor(signalRows.slice(0, position + 1));
+      $('indexIndicatorReasons').innerHTML = ExposureOverheatUI.render(advice, base, row);
+    } else {
+      $('indexIndicatorReasons').innerHTML = `<div class="beta-diagnostics"><h4>${row.date} 判斷依據</h4><p>此日期的 MA200 尚未齊備，暫無完整風險分級。已取得的指標可於下方查看。</p></div>`;
+    }
   }
   function render(){
     const history=historyStore.read(), latest=history.at(-1);
     if(!latest){
+      indicatorRows = []; indicatorDate = null;
       signalRows=null;
       window.dispatchEvent(new CustomEvent('exposure-index-data',{detail:[]}));
       $('indexSignalsStatus').textContent='尚無加權指數日線，可按「更新指數」取得。';
@@ -70,6 +119,7 @@
     const source=latest.quoteTime?'永豐 Shioaji 收盤報價':'臺灣證券交易所收盤日線';
     $('indexSignalsStatus').textContent=`${latest.date} 已收盤 · 臺灣加權指數 ${fmtIndex(latest.close)} 點 · ${source}`;
     if(data.length<200){
+      indicatorRows = []; indicatorDate = null;
       signalRows=null;
       window.dispatchEvent(new CustomEvent('exposure-index-data',{detail:data}));
       $('indexSignalsContent').textContent='近一年日線少於 MA200 所需的 200 筆，正在等待補齊，暫停計算 Beta 建議。';
@@ -79,6 +129,8 @@
     }
     const openDetails=new Map([...panel.querySelectorAll('details[id]')].map(el=>[el.id,el.open]));
     const all=RiskPolicy.decorate(IndexRisk.calculate(data)),last=all.at(-1),rows=all.slice(-range);
+    const followLatest = !indicatorDate || indicatorDate === indicatorRows.at(-1)?.date;
+    indicatorRows = rows;
     signalRows=all;
     const {current,base,daysSinceApplied,execution,model,advice}=adviceFor(all);
     const stale=staleDate(freshThrough(last.date)),cooldown=advice.cooldown;
@@ -115,13 +167,17 @@
         </details>
       </details>
       <details id="betaIndicatorsDetails" class="beta-fold"><summary>查看指標與判斷依據</summary>
-        ${ExposureOverheatUI.render(advice,base,last)}
+        <div id="indexIndicatorReasons"></div>
         <div class="index-range"><button data-days="60">近 60 日</button><button data-days="120">近 120 日</button><button data-days="252">近一年</button></div>
-        <div class="index-indicators"><section><h3>KD(9,3,3) <small>K ${fmt(last.k)} ／ D ${fmt(last.d)}</small></h3><p>綠線 K · 褐線 D${last.k<last.d?' · K 位於 D 下方':' · K 位於 D 上方'}</p>${chart(rows,['k','d'],['#638977','#b99561'],[0,100])}</section><section><h3>RSI(14) <small>${fmt(last.rsi)}</small></h3><p>Wilder 平滑</p>${chart(rows,['rsi'],['#789281'],[0,100])}</section><section><h3>MACD(12,26,9)</h3><p>DIF ${fmt(last.dif)} · 訊號 ${fmt(last.signal)} · 柱 ${fmt(last.histogram)}</p>${chart(rows,['histogram','dif','signal'],['','#628a78','#b99561'])}</section></div>
+        <p id="indexIndicatorDate" class="index-indicator-date"></p>
+        <div class="index-indicators"><section><h3>KD(9,3,3) <small id="indexKdReading"></small></h3><p id="indexKdRelation"></p>${chart(rows,['k','d'],['#638977','#b99561'],[0,100])}</section><section><h3>RSI(14) <small id="indexRsiReading"></small></h3><p>Wilder 平滑</p>${chart(rows,['rsi'],['#789281'],[0,100])}</section><section><h3>MACD(12,26,9)</h3><p id="indexMacdReading"></p>${chart(rows,['histogram','dif','signal'],['','#628a78','#b99561'])}</section></div>
+        <div class="index-indicator-inspector"><label for="indexIndicatorCursor">查看日期</label><input id="indexIndicatorCursor" type="range" min="0" max="${rows.length-1}" value="${rows.length-1}" step="1"/><output id="indexIndicatorInspect" for="indexIndicatorCursor" aria-live="polite"></output></div>
       </details>`;
     $('betaHeatComparison').innerHTML=ExposureOverheatUI.comparison(execution);
     panel.querySelectorAll('[data-days]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.days)===range)));
     for(const [id,open] of openDetails){const el=$(id);if(el)el.open=open;}
+    const selected = followLatest ? rows.length - 1 : rows.findIndex(row => row.date === indicatorDate);
+    inspectIndicators(selected < 0 ? rows.length - 1 : selected);
     $('indexOverheatEnabled').addEventListener('change',e=>{config.overheatEnabled=e.target.checked;save();render();});
     $('indexExecutionMode').value=execution;
     $('indexExecutionMode').addEventListener('change',e=>{config.execution=e.target.value;save();render();});
@@ -169,7 +225,19 @@
     }
     finally{loading=false;$('indexSignalsRefresh').disabled=false;}
   }
-  panel.addEventListener('click',e=>{const b=e.target.closest('[data-days]');if(b){range=Number(b.dataset.days);render();}});
+  panel.addEventListener('click', event => {
+    const button = event.target.closest('[data-days]');
+    if (button) { range = Number(button.dataset.days); render(); return; }
+    const point = event.target.closest('[data-index-point]');
+    if (point) inspectIndicators(Number(point.dataset.indexPoint));
+  });
+  panel.addEventListener('input', event => {
+    if (event.target.id === 'indexIndicatorCursor') inspectIndicators(Number(event.target.value));
+  });
+  panel.addEventListener('pointermove', event => {
+    const point = event.target.closest('[data-index-point]');
+    if (point) inspectIndicators(Number(point.dataset.indexPoint));
+  });
   $('indexSignalsRefresh').addEventListener('click',()=>{
     void window.exposureRefreshIndexQuote?.();
     void refresh();
