@@ -72,7 +72,7 @@
   function render(){
     if(!active||!dialog.open)return;
     const holding=bridge.holdings().find(row=>row.symbol===active);if(!holding){close();return;}
-    $('#stockFlowTitle').textContent=active+'　'+holding.name;
+    $('#stockFlowTitle').innerHTML=`<span class="flow-title-code">${escape(active)}</span>　${escape(holding.name)}`;
     const raw=bridge.read(active),data=StockFlowData.matches(raw,'xq')?raw:null,rows=data?.bars||[],quote=bridge.quote?.(active),connected=bridge.connected();
     const sums=rows.reduce((sum,row)=>sum.map((value,i)=>value+row[i+3]),[0,0,0,0,0,0,0,0]),large=sums[0]-sums[1],small=sums[2]-sums[3],volume=rows.reduce((n,row)=>n+row[2],0),classified=!!data?.limits&&!data.periodic;
     const price=rows.at(-1)?.[1]??quote?.price,move=window.MarketQuotes?.dailyMove(quote),change=Number.isFinite(price)&&move?.previousClose&&(!data||move.date===data.date)?price-move.previousClose:null;
