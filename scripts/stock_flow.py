@@ -16,6 +16,23 @@ import uuid
 TAIPEI = timezone(timedelta(hours=8))
 STOCK = re.compile(r"\d{4,6}[A-Z]?")
 DEFAULT_THRESHOLD = 1_000_000
+# XQ's currently published "單別定義" table. Each row contains the
+# opening-price upper bound and the medium/large/extra-large amount thresholds.
+XQ_TIERS = (
+    (10, 200_000, 400_000, 800_000), (20, 200_000, 400_000, 800_000),
+    (30, 250_000, 400_000, 800_000), (40, 250_000, 500_000, 1_000_000),
+    (50, 250_000, 500_000, 1_000_000), (100, 350_000, 700_000, 1_200_000),
+    (200, 600_000, 1_200_000, 2_000_000), (500, 1_000_000, 2_000_000, 4_000_000),
+    (1000, 1_500_000, 2_500_000, 4_000_000), (float("inf"), 2_000_000, 2_500_000, 4_000_000),
+)
+
+
+def xq_thresholds(opening):
+    if opening is None or not isfinite(opening) or opening <= 0:
+        return None
+    for upper, medium, large, extra in XQ_TIERS:
+        if opening < upper:
+            return dict(medium=medium, large=large, extra=extra)
 
 
 def valid_threshold(value):
@@ -53,6 +70,7 @@ class StockFlowStore:
         self.directory = Path(directory) if directory else None
         self.lock = Lock()
         self.days = {}
+        self.market_info = {}
         self.epoch = uuid.uuid4().hex
         self.budget = {}
         if self.directory:
@@ -64,7 +82,24 @@ class StockFlowStore:
     @staticmethod
     def day(date):
         return dict(date=date, records=[], complete=False, status="waiting", revision=0,
-                    generation=0, last_total=0, queued=False, retry_at=0, memo={})
+                    generation=0, last_total=0, queued=False, retry_at=0, memo={}, opening=None,
+                    opening_stamp=None, auction_pending=False)
+
+    def set_market_info(self, code, date, periodic):
+        with self.lock:
+            previous = self.market_info.get(code)
+            self.market_info[code] = (date, bool(periodic))
+            if code in self.days and previous != self.market_info[code]:
+                self.days[code]["revision"] += 1
+                self.days[code]["memo"].clear()
+
+    def mark_auction(self, event, stamp):
+        if getattr(event, "intraday_odd", False):
+            return
+        with self.lock:
+            item = self.days.get(str(getattr(event, "code", "")))
+            if item and item["date"] == stamp.date().isoformat():
+                item["auction_pending"] = True
 
     def _load(self, code, date):
         item = self.day(date)
@@ -77,7 +112,7 @@ class StockFlowStore:
                     if isinstance(rows, list) and len(rows) <= 1_000_000:
                         clean = []
                         for row in rows:
-                            if not isinstance(row, list) or len(row) != 5 or not all(isinstance(n, (int, float)) and isfinite(n) for n in row):
+                            if not isinstance(row, list) or len(row) not in (5, 6) or not all(isinstance(n, (int, float)) and isfinite(n) for n in row):
                                 continue
                             stamp = datetime.fromtimestamp(row[0] / 1_000_000, TAIPEI)
                             if stamp.date().isoformat() == date and 540 <= stamp.hour * 60 + stamp.minute <= 810 and row[1] > 0 and row[2] > 0 and row[3] in (0, 1, 2) and row[4] > 0:
@@ -87,6 +122,9 @@ class StockFlowStore:
                         # A closed, fully fetched session survives restarts. Today's
                         # cache can have an offline gap, and must be reconciled once.
                         item["complete"] = bool(saved.get("complete")) and date < datetime.now(TAIPEI).date().isoformat()
+                        opening = saved.get("opening")
+                        item["opening"] = opening if isinstance(opening, (int, float)) and isfinite(opening) and opening > 0 else clean[0][1] if clean and saved.get("complete") else None
+                        item["opening_stamp"] = saved.get("opening_stamp") or (clean[0][0] if clean and saved.get("complete") else None)
                         item["status"] = "ready" if item["complete"] else "partial"
                         item["revision"] = 1
             except (OSError, ValueError, TypeError, OverflowError):
@@ -147,14 +185,28 @@ class StockFlowStore:
                 item = self.days[code] = self.day(date)
             if item["date"] != date or total <= item["last_total"]:
                 return
-            # SDK reconnection may replay trades already covered by history/cache.
+            # Reject out-of-order replays before updating the session's opening.
             if item["records"] and micros < item["records"][-1][0]:
                 return
+            try:
+                opening = float(event.open)
+                if isfinite(opening) and opening > 0 and item["opening"] is None:
+                    item["opening"] = opening
+            except (AttributeError, ValueError, TypeError):
+                pass
+            if total == volume:
+                item["opening_stamp"] = micros
+                item["opening"] = item["opening"] or price
+            # SDK reconnection may replay trades already covered by history/cache.
             if item["last_total"] and total - item["last_total"] != volume:
                 item["complete"] = False
                 item["status"] = "partial"
             item["last_total"] = total
-            item["records"].append([micros, price, volume, side if side in (1, 2) else 0, amount])
+            record = [micros, price, volume, side if side in (1, 2) else 0, amount]
+            if item["auction_pending"]:
+                record.append(1)
+                item["auction_pending"] = False
+            item["records"].append(record)
             item["revision"] += 1
             item["memo"].clear()
 
@@ -167,8 +219,14 @@ class StockFlowStore:
             item["queued"] = False
             if rows:
                 boundary = rows[-1][0]
+                auctions = {tuple(row[:3]) for row in item["records"] if len(row) == 6 and row[5] == 1}
+                for row in rows:
+                    if tuple(row[:3]) in auctions:
+                        row.append(1)
                 tail = [row for row in item["records"] if row[0] > boundary]
                 item["records"] = rows + tail
+                item["opening"] = item["opening"] or rows[0][1]
+                item["opening_stamp"] = rows[0][0]
                 item["last_total"] = max(item["last_total"], sum(row[2] for row in item["records"]))
                 item["complete"] = True
                 item["status"] = "ready"
@@ -188,31 +246,53 @@ class StockFlowStore:
                 if item["date"] == now.date().isoformat():
                     item["complete"], item["status"] = False, "partial"
 
-    def snapshot(self, code, threshold):
+    def snapshot(self, code, threshold=DEFAULT_THRESHOLD, mode="amount"):
+        if mode not in ("amount", "xq"):
+            raise ValueError("Unknown stock-flow classification")
+        threshold = None if mode == "xq" else threshold
+        memo_key = (mode, threshold)
         with self.lock:
             item = self.days.get(code)
             if not item:
                 return None
-            cache = item["memo"].get(threshold)
+            cache = item["memo"].get(memo_key)
             records = list(item["records"]) if cache is None else None
             revision = item["revision"]
-            result = dict(version=1, symbol=code, date=item["date"], threshold=threshold,
+            opening, opening_stamp = item["opening"], item["opening_stamp"]
+            limits = xq_thresholds(opening)
+            info_date, periodic = self.market_info.get(code, (None, False))
+            periodic = periodic and info_date == item["date"]
+            result = dict(version=2 if mode == "xq" else 1, symbol=code, date=item["date"], threshold=threshold,
                           complete=item["complete"], status=item["status"], epoch=self.epoch,
                           generation=item["generation"], revision=revision, replace=True,
                           quoteTime=item["records"][-1][0] // 1000 if item["records"] else None)
+            if mode == "xq":
+                result.update(mode="xq", openingPrice=opening, limits=limits, periodic=periodic,
+                              dispositionKnown=info_date == item["date"])
+                if not limits:
+                    result["status"] = "opening_pending"
         if cache is None:
             minutes = {}
-            for ts, price, volume, side, amount in records:
+            for record in records:
+                ts, price, volume, side, amount = record[:5]
                 minute = ((ts // 60_000_000) + 480) % 1440
-                bar = minutes.setdefault(minute, [minute, price, 0, 0, 0, 0, 0, 0])
+                bar = minutes.setdefault(minute, [minute, price, 0, 0, 0, 0, 0, 0] + ([0, 0, 0] if mode == "xq" else []))
                 bar[1], bar[2] = price, bar[2] + volume
-                column = 7 if side == 0 else (3 if amount >= threshold else 5) + (side == 2)
+                if mode == "xq":
+                    # Keep auction prices/volume on the price plot but exclude
+                    # them from investor flow. Known intraday resumptions are
+                    # marked after simulated matching callbacks.
+                    excluded = periodic or not limits or ts == opening_stamp or minute >= 805 or len(record) == 6 and record[5] == 1
+                    group = 3 if limits and amount >= limits["large"] else 5 if limits and amount < limits["medium"] else 8
+                    column = 10 if excluded else 7 if side == 0 else group + (side == 2)
+                else:
+                    column = 7 if side == 0 else (3 if amount >= threshold else 5) + (side == 2)
                 bar[column] += volume
             cache = sorted(minutes.values(), key=lambda bar: bar[0])
             with self.lock:
                 item = self.days.get(code)
                 if item and item["date"] == result["date"] and item["revision"] == revision:
-                    item["memo"][threshold] = cache
+                    item["memo"][memo_key] = cache
                     # A single connection can adjust its threshold without retaining
                     # an unbounded set of reclassified copies in RAM.
                     if len(item["memo"]) > 4:
@@ -224,7 +304,7 @@ class StockFlowStore:
         if not self.directory:
             return
         with self.lock:
-            snapshots = [(code, dict(date=item["date"], records=list(item["records"]), complete=item["complete"], last_total=item["last_total"]))
+            snapshots = [(code, dict(date=item["date"], records=list(item["records"]), complete=item["complete"], last_total=item["last_total"], opening=item["opening"], opening_stamp=item["opening_stamp"]))
                          for code, item in self.days.items() if item["records"]]
         self.directory.mkdir(parents=True, exist_ok=True)
         for code, saved in snapshots:
@@ -238,11 +318,11 @@ def delta(current, previous):
     """Minute replacements keep 20-second messages small and idempotent."""
     if not current:
         return None
-    keys = ("symbol", "date", "threshold", "epoch", "generation")
-    if not previous or any(current[key] != previous[key] for key in keys):
+    keys = ("version", "symbol", "date", "threshold", "epoch", "generation")
+    if not previous or any(current[key] != previous[key] for key in keys) or current.get("openingPrice") != previous.get("openingPrice"):
         return current
     old = {bar[0]: bar for bar in previous["bars"]}
     changed = [bar for bar in current["bars"] if old.get(bar[0]) != bar]
-    if not changed and all(current[key] == previous[key] for key in ("revision", "complete", "status")):
+    if not changed and all(current.get(key) == previous.get(key) for key in ("revision", "complete", "status", "periodic", "dispositionKnown")):
         return None
     return {**current, "replace": False, "bars": changed}

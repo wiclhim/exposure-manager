@@ -94,7 +94,10 @@ class QuoteFeed:
             stamp = stamp.replace(tzinfo=TAIPEI) if stamp.tzinfo is None else stamp.astimezone(TAIPEI)
         except (ValueError, TypeError, AttributeError, OverflowError):
             return
-        if getattr(event, "simtrade", False) or not isfinite(price) or price <= 0:
+        if getattr(event, "simtrade", False):
+            self.flows.mark_auction(event, stamp)
+            return
+        if not isfinite(price) or price <= 0:
             return
         millis = int(stamp.timestamp() * 1000)
         if millis > datetime.now(TAIPEI).timestamp() * 1000 + 300000:
@@ -124,7 +127,7 @@ class QuoteFeed:
                 self.quotes[code] = quote
         self.flows.record(event, stamp)
 
-    def read_flow(self, code, threshold):
+    def read_flow(self, code, threshold, mode="amount"):
         now = datetime.now(TAIPEI)
         with self.lock:
             quote_date = self.quotes.get(code, {}).get("date")
@@ -142,7 +145,7 @@ class QuoteFeed:
                 self.requests.put_nowait(("flow", code, date))
         except OSError:
             log.warning("stock flow request budget could not be saved")
-        return self.flows.snapshot(code, threshold)
+        return self.flows.snapshot(code, threshold, mode)
 
     def seed_previous_close(self, contract):
         # Reuse the already-loaded contract after restarting outside market hours.
@@ -290,6 +293,11 @@ class QuoteFeed:
                 try:
                     info = api.contracts.info(contract) if hasattr(api.contracts, "info") else contract
                     self.seed_previous_close(info)
+                    info_date = str(getattr(info, "update_date", "")).replace("/", "-")
+                    level = getattr(info, "disposition_level", None)
+                    interval = getattr(info, "disposition_match_interval_min", None)
+                    if level is not None or interval is not None:
+                        self.flows.set_market_info(code, info_date, bool((interval or 0) > 0 or (level or 0) > 0))
                 except Exception:
                     pass
                 quote_type = sj.QuoteType.Quote if contract.security_type == sj.SecurityType.Index else sj.QuoteType.Tick
@@ -393,8 +401,9 @@ def serve(keys):
                 return
             symbols = list(dict.fromkeys(code for code in raw.split(",") if re.fullmatch(r"[A-Z0-9.-]{1,12}", code)))
             flow = query.get("flow", [""])[0]
+            mode = query.get("mode", ["amount"])[0]
             threshold = valid_threshold(query.get("threshold", [DEFAULT_THRESHOLD])[0])
-            if flow and (not STOCK.fullmatch(flow) or flow not in symbols or threshold is None):
+            if flow and (not STOCK.fullmatch(flow) or flow not in symbols or mode not in ("xq", "amount") or mode == "amount" and threshold is None):
                 self.send_error(400)
                 return
             if target.path == "/stream":
@@ -405,13 +414,13 @@ def serve(keys):
                     self.send_error(503)
                     return
                 try:
-                    self.stream_quotes(origin, symbols, flow, threshold)
+                    self.stream_quotes(origin, symbols, flow, threshold, mode)
                 finally:
                     stream_slots.release()
                 return
             snapshot = feed.read(symbols[:MAX_SYMBOLS])
             if flow:
-                snapshot["stockFlow"] = feed.read_flow(flow, threshold)
+                snapshot["stockFlow"] = feed.read_flow(flow, threshold, mode)
             body = json.dumps(snapshot, ensure_ascii=False).encode("utf-8")
             self.quote_headers(origin, "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -427,7 +436,7 @@ def serve(keys):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
 
-        def stream_quotes(self, origin, symbols, flow="", threshold=DEFAULT_THRESHOLD):
+        def stream_quotes(self, origin, symbols, flow="", threshold=DEFAULT_THRESHOLD, mode="amount"):
             self.quote_headers(origin, "text/event-stream; charset=utf-8")
             self.end_headers()
             self.connection.settimeout(5)
@@ -449,7 +458,7 @@ def serve(keys):
                         }
                         snapshot = {**snapshot, "holdingsSync": True}
                     frame = ": heartbeat\n\n"
-                    current_flow = feed.read_flow(flow, threshold) if flow else None
+                    current_flow = feed.read_flow(flow, threshold, mode) if flow else None
                     changed_flow = flow_delta(current_flow, previous_flow)
                     if changed_flow:
                         snapshot = {**snapshot, "stockFlow": changed_flow}

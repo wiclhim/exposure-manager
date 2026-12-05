@@ -167,12 +167,14 @@ def start_gateway(steel_port, public_origin, preview_code, read_token=""):
             if len(query) > 2000:
                 return self.quote_error(400)
             try:
-                fields = parse_qs(query, max_num_fields=4)
+                fields = parse_qs(query, max_num_fields=5)
             except ValueError:
                 return self.quote_error(400)
-            if "symbols" not in fields or not set(fields).issubset({"symbols", "flow", "threshold"}) or any(len(values) != 1 for values in fields.values()):
+            if "symbols" not in fields or not set(fields).issubset({"symbols", "flow", "threshold", "mode"}) or any(len(values) != 1 for values in fields.values()):
                 return self.quote_error(400)
-            if "threshold" in fields and "flow" not in fields:
+            if ("threshold" in fields or "mode" in fields) and "flow" not in fields:
+                return self.quote_error(400)
+            if fields.get("mode", ["amount"])[0] not in ("amount", "xq"):
                 return self.quote_error(400)
             if "flow" in fields:
                 if not re.fullmatch(r"\d{4,6}[A-Z]?", fields["flow"][0]) or fields["flow"][0] not in fields["symbols"][0].split(","):

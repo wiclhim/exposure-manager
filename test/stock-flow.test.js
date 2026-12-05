@@ -15,3 +15,14 @@ assert.deepEqual(Flow.history({'00631L':base},{'00631L':{...base,date:'2026-12-0
 assert.deepEqual(Flow.thresholds({'00631L':1e6,'IX0001':1e6,'0050':-1}),{'00631L':1e6});
 assert.ok(JSON.stringify({...base,bars:Array.from({length:271},(_,i)=>[540+i,100,100000,100000,0,0,0,0])}).length<32768,'a full session fits the bounded stream buffer');
 console.log('PASS: stock flow frames, minute replacement, source generations, malformed values, classification changes and portable history');
+const xq={...base,version:2,mode:'xq',threshold:null,openingPrice:25,limits:{medium:250000,large:400000,extra:800000},periodic:false,dispositionKnown:true,bars:[[540,25,40,16,0,9,0,0,10,0,5]]};
+assert.deepEqual(Flow.normalize(xq,now),xq);
+assert.equal(Flow.matches(base,'xq'),false);assert.equal(Flow.matches(xq,'xq'),true);
+assert.equal(Flow.merge(base,xq,now).version,2,'new XQ frames replace legacy classification');
+const xqUpdate={...xq,replace:false,revision:4,bars:[[541,25,10,0,0,0,0,0,0,10,0]]};
+assert.equal(Flow.merge(xq,xqUpdate,now).bars.length,2);
+for(const invalid of [{...xq,mode:'lots'},{...xq,threshold:1e6},{...xq,limits:{medium:1,large:1,extra:2}},{...xq,bars:base.bars},{...xq,bars:[[540,25,40,16,0,9,0,0,0,0,0]]}])assert.equal(Flow.normalize(invalid,now),null);
+assert.ok(Flow.normalize({...xq,openingPrice:null,limits:null,status:'opening_pending',bars:[]},now));
+assert.equal(Flow.merge(base,{...xq,openingPrice:null,limits:null,status:'opening_pending',bars:[]},now).bars.length,0,'never show legacy bars under the XQ label');
+assert.equal(Flow.history({'00631L':xq})['00631L'].bars[0][8],10,'medium and auction statistics survive portable history');
+console.log('PASS: XQ protocol, legacy isolation, medium/excluded reconciliation, opening metadata and backup normalization');

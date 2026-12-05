@@ -708,11 +708,11 @@
     const marketSymbols = MarketQuotes.marketSymbols(state.settings.benchmark);
     const symbols = currentQuoteSymbols().slice(0, 100);
     const origin = quoteOrigin();
-    const key = origin + '|' + symbols.join(',') + (activeStockFlow ? '|' + activeStockFlow.symbol + ':' + activeStockFlow.threshold : '');
+    const key = origin + '|' + symbols.join(',') + (activeStockFlow ? '|' + activeStockFlow.symbol + ':' + activeStockFlow.mode + ':' + activeStockFlow.threshold : '');
     if (marketStreamKey === key && marketStream?.readyState !== 2) return;
     stopMarketStream();
     const query = new URLSearchParams({ symbols: symbols.join(',') });
-    if(activeStockFlow){query.set('flow',activeStockFlow.symbol);query.set('threshold',activeStockFlow.threshold);}
+    if(activeStockFlow){query.set('flow',activeStockFlow.symbol);query.set('mode',activeStockFlow.mode);if(activeStockFlow.mode==='amount')query.set('threshold',activeStockFlow.threshold);}
     const url = origin + '/stream?' + query;
     if (origin !== SHIOAJI_NGROK && typeof EventSource === 'undefined') return;
     const source = origin === SHIOAJI_NGROK ? openNgrokStream(url) : new EventSource(url);
@@ -729,7 +729,7 @@
       if (body?.state !== 'connected' && body?.state !== 'reconnecting') return;
       const health=MarketQuotes.connectionStatus(body,true,Date.now(),state.settings.benchmark);
       showQuoteStatus(health.text,origin,health.delayed);
-      if(body.stockFlow&&activeStockFlow&&body.stockFlow.symbol===activeStockFlow.symbol&&body.stockFlow.threshold===activeStockFlow.threshold){
+      if(body.stockFlow&&activeStockFlow&&body.stockFlow.symbol===activeStockFlow.symbol&&StockFlowData.matches(body.stockFlow,activeStockFlow.mode,activeStockFlow.threshold)){
         state.stockFlowHistory=state.stockFlowHistory||{};
         const previous=state.stockFlowHistory[body.stockFlow.symbol];
         const next=StockFlowData.merge(previous,body.stockFlow);
@@ -854,7 +854,7 @@
     nextQuoteRetry = 0;
     quoteTimer = setInterval(() => {
       if (document.hidden || reconnectTimer!==null || Date.now() < nextQuoteRetry) return;
-      const expectedStreamKey = quoteOrigin() + '|' + currentQuoteSymbols().slice(0, 100).join(',') + (activeStockFlow ? '|' + activeStockFlow.symbol + ':' + activeStockFlow.threshold : '');
+      const expectedStreamKey = quoteOrigin() + '|' + currentQuoteSymbols().slice(0, 100).join(',') + (activeStockFlow ? '|' + activeStockFlow.symbol + ':' + activeStockFlow.mode + ':' + activeStockFlow.threshold : '');
       let combined = marketStream?.readyState === 1 && marketStream.holdingsSync === true && marketStreamKey === expectedStreamKey;
       const health=MarketQuotes.connectionStatus({state:'connected',quotes:MarketQuotes.marketSymbols(state.settings.benchmark).map(marketQuote).filter(Boolean)},true,Date.now(),state.settings.benchmark);
       if (marketStream?.readyState===1 && marketStreamKey===expectedStreamKey && health.delayed) {
@@ -1553,13 +1553,11 @@
   window.exposureStockFlow={
     holdings:()=>state.holdings.filter(h=>StockFlowData.symbol(h.symbol)).map(h=>({symbol:h.symbol,name:h.name||h.symbol})),
     read:symbol=>state.stockFlowHistory?.[symbol]||null,
-    threshold:symbol=>state.stockFlowThresholds?.[symbol]||1000000,
     connected:()=>shioajiEnabled&&marketStream?.readyState===1,
-    watch(symbol,threshold){
+    watch(symbol){
       if(!symbol){activeStockFlow=null;if(shioajiEnabled)connectMarketStream();return;}
-      if(!StockFlowData.symbol(symbol)||!StockFlowData.threshold(threshold)||!state.holdings.some(h=>h.symbol===symbol))return;
-      activeStockFlow={symbol,threshold};state.stockFlowThresholds=state.stockFlowThresholds||{};
-      state.stockFlowThresholds[symbol]=threshold;persist();
+      if(!StockFlowData.symbol(symbol)||!state.holdings.some(h=>h.symbol===symbol))return;
+      activeStockFlow={symbol,threshold:null,mode:'xq'};
       if(shioajiEnabled)connectMarketStream();
       window.dispatchEvent(new Event('exposure-stock-flow'));
     }

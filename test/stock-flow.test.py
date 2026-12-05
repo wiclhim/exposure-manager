@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import sys
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
-from stock_flow import StockFlowStore, historical_records, delta, TAIPEI
+from stock_flow import StockFlowStore, historical_records, delta, TAIPEI, xq_thresholds
 
 DAY = "2026-12-04"
 stamp = datetime(2026, 12, 4, 9, 0, tzinfo=TAIPEI)
@@ -72,3 +72,47 @@ assert not store.snapshot("00631L", 1e6)["complete"], "a cumulative-volume gap c
 store.record(SimpleNamespace(code="00631L", close=100, volume=2, tick_type=1, total_volume=2), datetime(2026,12,7,9,tzinfo=TAIPEI))
 assert store.snapshot("00631L",1e6)["date"] == "2026-12-07", "new session starts clean"
 print("PASS: NT$ threshold, lots/shares, buy/sell/unknown, duplicates, history clock/overlap, delta, cache, gaps and persistent budgets")
+
+# Exact values transcribed from XQ's published table, including price boundaries.
+for price, expected in [(5,(200000,400000,800000)),(15,(200000,400000,800000)),
+                        (20,(250000,400000,800000)),(30,(250000,500000,1000000)),
+                        (45,(250000,500000,1000000)),(50,(350000,700000,1200000)),
+                        (100,(600000,1200000,2000000)),(200,(1000000,2000000,4000000)),
+                        (500,(1500000,2500000,4000000)),(1000,(2000000,2500000,4000000))]:
+    assert tuple(xq_thresholds(price).values()) == expected
+assert xq_thresholds(None) is None and xq_thresholds(float('nan')) is None
+xq=StockFlowStore();xq.ensure('00631L',DAY,stamp)
+history=dict(ts=[ns(0),ns(60),ns(61),ns(62),ns(63),ns(64),ns(65),ns(270*60)],
+             close=[25]*8,volume=[100,9,10,15,16,32,2,200],tick_type=[1,1,2,1,1,2,0,2])
+xq.apply_history('00631L',DAY,history)
+result=xq.snapshot('00631L',mode='xq')
+assert result['version']==2 and result['threshold'] is None and result['openingPrice']==25
+assert result['limits']==dict(medium=250000,large=400000,extra=800000)
+assert result['bars']==[[540,25,100,0,0,0,0,0,0,0,100],
+                        [541,25,84,16,32,9,0,2,15,10,0],
+                        [810,25,200,0,0,0,0,0,0,0,200]]
+assert all(sum(row[3:])==row[2] for row in result['bars']), 'middle/unknown/excluded lots must reconcile to total'
+assert delta(result,xq.snapshot('00631L',1e6))['replace'], 'new rules never merge with an old money-threshold frame'
+xq.set_market_info('00631L',DAY,True)
+periodic=xq.snapshot('00631L',mode='xq')
+assert periodic['periodic'] and all(row[10]==row[2] for row in periodic['bars'])
+xq.set_market_info('00631L','2026-12-03',True)
+assert not xq.snapshot('00631L',mode='xq')['periodic'], 'do not project today disposition status onto another date'
+
+pending=StockFlowStore();pending.ensure('00631L',DAY,stamp)
+tick(pending,60,25,16,1,1000)
+assert pending.snapshot('00631L',mode='xq')['status']=='opening_pending'
+assert pending.snapshot('00631L',mode='xq')['bars'][0][10]==16, 'unknown opening price cannot silently use a guessed tier'
+pending.record(SimpleNamespace(code='00631L',close=110,open=25,volume=1,tick_type=1,total_volume=1001),stamp+timedelta(seconds=61))
+assert pending.snapshot('00631L',mode='xq')['limits']['large']==400000, 'use open, not the latest price'
+pending.mark_auction(SimpleNamespace(code='00631L'),stamp+timedelta(seconds=120))
+tick(pending,180,25,16,1,1017)
+assert pending.snapshot('00631L',mode='xq')['bars'][-1][10]==16
+pending.apply_history('00631L',DAY,dict(ts=[ns(0),ns(60),ns(61),ns(180)],close=[25,25,110,25],volume=[984,16,1,16],tick_type=[1]*4))
+assert pending.snapshot('00631L',mode='xq')['bars'][-1][10]==16, 'history reconciliation retains an observed auction marker'
+with TemporaryDirectory() as directory:
+    pending.directory=Path(directory);pending.save()
+    restored=StockFlowStore(directory);restored.ensure('00631L',DAY,stamp+timedelta(days=1))
+    assert restored.snapshot('00631L',mode='xq')['openingPrice']==25
+    assert restored.snapshot('00631L',mode='xq')['bars'][-1][10]==16
+print('PASS: all XQ tiers, exact amount boundaries, separate medium orders, auction/batch exclusion, opening-price stability and old raw-cache compatibility')

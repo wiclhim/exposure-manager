@@ -22,8 +22,8 @@
     host.innerHTML=holdings.length?`<div class="flow-section-title"><h3>逐檔盤中走勢</h3><span>股價・大小單買賣力估算</span></div>`+holdings.map(row=>`<details class="stock-flow" name="stock-flow-chart" data-flow-symbol="${escape(row.symbol)}" ${active===row.symbol?'open':''}>
       <summary><span><strong>${escape(row.symbol)}</strong><span class="flow-stock-name">${escape(row.name)}</span></span><span class="flow-open-label">當日走勢 <span aria-hidden="true">＋</span></span></summary>
       <div class="stock-flow-body"><p class="flow-status" role="status"></p>
-        <div class="flow-controls"><label>大單門檻 <span><input type="number" min="1" max="100000" step="1" required value="${bridge.threshold(row.symbol)/10000}" aria-label="${escape(row.symbol)} 大單成交金額門檻，單位萬元"> 萬元／筆</span></label><span class="flow-cadence">每 20 秒更新</span></div>
-        <p class="flow-method">按單筆成交金額估算，<span class="flow-buy">紅色買超</span>、<span class="flow-sell">綠色賣超</span>；單位為張。</p><details class="flow-explanation"><summary>估算方式與限制</summary><p>達門檻歸大單，其餘歸小單；買賣力＝外盤買進量－內盤賣出量。1 張＝1,000 股，不含零股與試撮。無法識別實際大戶／散戶身分，與其他平台的分類可能不同。</p></details>
+        <div class="flow-controls"><strong class="flow-rule-name">XQ 公開級距・自動分類</strong><span class="flow-cadence">每 20 秒更新</span></div><p class="flow-rule-summary"></p>
+        <p class="flow-method">大戶＝大單＋特大單；散戶只計小單，中單另列。<span class="flow-buy">紅色買超</span>、<span class="flow-sell">綠色賣超</span>；單位為張。</p><details class="flow-explanation"><summary>分類依據與資料範圍</summary><p>依當日開盤價選用 <a href="https://www.xq.com.tw/learn/beginner/blocktrades/" target="_blank" rel="noopener noreferrer">XQ 官方公開金額級距</a>，以永豐逐筆成交自行試算。大戶買賣力＝外盤大單及特大單張數－內盤大單及特大單張數；散戶同理但只統計小單。中單不併入散戶。開盤首筆、13:25 起的收盤集合競價、已辨識的盤中集合競價及當日分盤標的不計買賣力；股價與成交量圖仍顯示全部一般成交。1 張＝1,000 股，不含零股與試撮。資料無原始委託單號，未還原拆單；歷史資料無完整盤中集合競價標記，與 XQ 官方數字可能不同。</p></details>
         <div class="flow-totals"></div><div class="flow-charts"></div>
         <div class="flow-inspector" hidden><label>查看時間 <input type="range" min="0" max="0" value="0" aria-label="${escape(row.symbol)} 查看盤中時間"></label><div class="flow-reading" aria-live="polite"></div></div>
       </div></details>`).join(''):'';
@@ -33,13 +33,8 @@
         if(detail.open){
           if(active!==symbol){active=symbol;selected=null;following=true;}
           host.querySelectorAll('details.stock-flow').forEach(other=>{if(other!==detail)other.open=false;});
-          bridge.watch(symbol,bridge.threshold(symbol));render();
+          bridge.watch(symbol);render();
         }else if(active===symbol){active='';bridge.watch(null);}
-      });
-      detail.querySelector('input[type=number]').addEventListener('change',event=>{
-        const input=event.target,amount=Number(input.value)*10000;
-        if(!input.checkValidity()||!StockFlowData.threshold(amount)){input.reportValidity();return;}
-        following=true;selected=null;bridge.watch(symbol,amount);render();
       });
       detail.querySelector('input[type=range]').addEventListener('input',event=>{
         const data=bridge.read(symbol);if(!data)return;
@@ -53,27 +48,29 @@
   function render(){
     const detail=[...host.querySelectorAll('details.stock-flow')].find(item=>item.dataset.flowSymbol===active&&item.open);
     if(!detail)return;
-    const data=bridge.read(active),threshold=bridge.threshold(active),body=detail.querySelector('.stock-flow-body');
-    const valid=data?.threshold===threshold,rows=valid?data.bars:[],connected=bridge.connected();
+    const data=bridge.read(active),body=detail.querySelector('.stock-flow-body');
+    const valid=StockFlowData.matches(data,'xq'),rows=valid?data.bars:[],connected=bridge.connected();
+    detail.querySelector('.flow-rule-summary').textContent=valid&&data.limits?`開盤價 NT$${num(data.openingPrice)} → 中單 ${num(data.limits.medium/10000)} 萬元起、大單 ${num(data.limits.large/10000)} 萬元起、特大單 ${num(data.limits.extra/10000)} 萬元起。`:'依當日開盤價自動選用金額門檻，等待當日資料。';
     const currentDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-    let status=!connected?'行情尚未連線，可至「設定 → 行情資料來源」重新連線。':!valid?'正在讀取當日逐筆成交…':({loading:'正在補取當日成交；完成後會自動更新。',waiting:'此資料日尚未取得成交資料，等待下一次推播。',limit:'今日歷史補取額度已保留／用完，後續仍接收即時成交。',unavailable:'暫時無法補取歷史成交，稍後會有限次重試。',partial:'目前僅有部分成交，累計數字可能不完整。',ready:data.complete?'已補齊本資料日的成交。':'目前僅有部分成交。'})[data.status];
+    let status=!connected?'行情尚未連線，可至「設定 → 行情資料來源」重新連線。':!valid?'正在讀取 XQ 級距試算…':({loading:'正在補取當日成交；完成後會自動更新。',waiting:'此資料日尚未取得成交資料，等待下一次推播。',opening_pending:'等待取得當日開盤價，暫不計算買賣力。',limit:'今日歷史補取額度已保留／用完，後續仍接收即時成交。',unavailable:'暫時無法補取歷史成交，稍後會有限次重試。',partial:'目前僅有部分成交，累計數字可能不完整。',ready:data.complete?'已補齊本資料日的成交。':'目前僅有部分成交。'})[data.status];
+    if(valid&&data.periodic)status+=' 此資料日為分盤標的，買賣力不納入統計。';
     if(valid)status=`${data.date}${data.date!==currentDay?'（最近交易日）':''} · 永豐 Shioaji · 最後成交 ${stamp(data.quoteTime)}。${status}`;
     detail.querySelector('.flow-status').textContent=status;
     detail.querySelector('.flow-status').classList.toggle('flow-partial',!!valid&&!data.complete);
     const charts=detail.querySelector('.flow-charts'),inspector=detail.querySelector('.flow-inspector');
     inspector.hidden=!rows.length;
     if(!rows.length){detail.querySelector('.flow-totals').innerHTML='';charts.innerHTML='<p class="flow-empty">'+(valid&&data.status==='limit'?'當日成交尚未補齊，請稍後查看即時資料。':'等待成交資料；沒有資料的區間會保留空白。')+'</p>';return;}
-    const sums=rows.reduce((sum,row)=>sum.map((value,i)=>value+row[i+3]),[0,0,0,0,0]);
+    const sums=rows.reduce((sum,row)=>sum.map((value,i)=>value+row[i+3]),[0,0,0,0,0,0,0,0]);
     const large=sums[0]-sums[1],small=sums[2]-sums[3];
-    detail.querySelector('.flow-totals').innerHTML=`<div><span>大單累計買賣超</span><strong class="${color(large)}">${signed(large)} <small>張</small></strong></div><div><span>小單累計買賣超</span><strong class="${color(small)}">${signed(small)} <small>張</small></strong></div>${sums[4]?`<p>另有 ${num(sums[4])} 張無法判定買賣方向，未計入買賣超。</p>`:''}`;
+    detail.querySelector('.flow-totals').innerHTML=`<div><span>大戶累計買賣超</span><strong class="${color(large)}">${data.periodic||!data.limits?'—':signed(large)} <small>張</small></strong></div><div><span>散戶累計買賣超</span><strong class="${color(small)}">${data.periodic||!data.limits?'—':signed(small)} <small>張</small></strong></div><p>中單成交 ${num(sums[5]+sums[6])} 張，買賣超 ${signed(sums[5]-sums[6])} 張；另列，不併入大戶／散戶。</p>${sums[7]?`<p>已排除集合競價／分盤 ${num(sums[7])} 張；股價與成交量圖保留這些成交。</p>`:''}${sums[4]?`<p>另有 ${num(sums[4])} 張無法判定買賣方向，未計入買賣超。</p>`:''}${!data.dispositionKnown?'<p>未取得此資料日完整分盤註記，買賣力為試算值。</p>':''}`;
     let index=following?rows.length-1:rows.findIndex(row=>row[0]>=selected);
     if(index<0)index=rows.length-1;
     selected=rows[index][0];
     const range=inspector.querySelector('input');range.max=rows.length-1;range.value=index;range.setAttribute('aria-valuetext',time(selected));
     const row=rows[index],cumulative=rows.slice(0,index+1).reduce((sum,r)=>[sum[0]+r[3]-r[4],sum[1]+r[5]-r[6]],[0,0]);
-    inspector.querySelector('.flow-reading').innerHTML=`<strong>${escape(data.date)} ${time(selected)}</strong><span>股價 NT$${num(row[1])} · 該分鐘成交 ${num(row[2])} 張</span><span>該分鐘：大單 <b class="${color(row[3]-row[4])}">${signed(row[3]-row[4])}</b>／小單 <b class="${color(row[5]-row[6])}">${signed(row[5]-row[6])}</b> 張</span><span>截至此時累計：大單 <b class="${color(cumulative[0])}">${signed(cumulative[0])}</b>／小單 <b class="${color(cumulative[1])}">${signed(cumulative[1])}</b> 張</span>`;
+    inspector.querySelector('.flow-reading').innerHTML=`<strong>${escape(data.date)} ${time(selected)}</strong><span>股價 NT$${num(row[1])} · 該分鐘成交 ${num(row[2])} 張</span><span>該分鐘：大戶 <b class="${color(row[3]-row[4])}">${signed(row[3]-row[4])}</b>／散戶 <b class="${color(row[5]-row[6])}">${signed(row[5]-row[6])}</b> 張</span><span>截至此時累計：大戶 <b class="${color(cumulative[0])}">${signed(cumulative[0])}</b>／散戶 <b class="${color(cumulative[1])}">${signed(cumulative[1])}</b> 張</span><span>該分鐘中單 ${num(row[8]+row[9])} 張 · 排除 ${num(row[10])} 張</span>`;
     const width=Math.max(260,Math.min(1100,body.clientWidth||600));
-    charts.innerHTML=priceChart(rows,width,selected)+flowChart(rows,width,selected,3,'大單每分鐘買賣超')+cumulativeChart(rows,width,selected);
+    charts.innerHTML=priceChart(rows,width,selected)+flowChart(rows,width,selected,3,'大戶每分鐘買賣超')+cumulativeChart(rows,width,selected);
     charts.querySelectorAll('svg').forEach(svg=>{
       svg.addEventListener('click',event=>{
         const rect=svg.getBoundingClientRect(),minute=540+Math.max(0,Math.min(1,((event.clientX-rect.left)/rect.width*width-52)/(width-66)))*270;
@@ -115,7 +112,7 @@
     content+=[high,0,low].filter((value,i,a)=>a.indexOf(value)===i).map(value=>`<line class="${value===0?'flow-zero':'flow-grid'}" x1="52" x2="${width-14}" y1="${y(value)}" y2="${y(value)}"/><text x="45" y="${y(value)+4}" text-anchor="end">${num(value)}</text>`).join('');
     content+=`<polygon points="${area}" fill="#eedcdf" clip-path="url(#${buyId})"/><polygon points="${area}" fill="#dbeae4" clip-path="url(#${sellId})"/><polyline points="${points}" fill="none" stroke="#a33e46" stroke-width="1.8" clip-path="url(#${buyId})"/><polyline points="${points}" fill="none" stroke="#286d59" stroke-width="1.8" clip-path="url(#${sellId})"/>`;
     content+=guide(width,minute,12,104)+axes(width,104);
-    return `<div class="flow-plot"><h4>小單累計買賣超<small>張</small></h4><svg viewBox="0 0 ${width} 130" role="img" aria-label="${escape(active)} 小單累計買賣超，紅色買超、綠色賣超">${content}</svg></div>`;
+    return `<div class="flow-plot"><h4>散戶累計買賣超<small>張</small></h4><svg viewBox="0 0 ${width} 130" role="img" aria-label="${escape(active)} 散戶累計買賣超，紅色買超、綠色賣超">${content}</svg></div>`;
   }
   window.addEventListener('exposure-holdings-changed',sync);
   window.addEventListener('exposure-stock-flow',render);

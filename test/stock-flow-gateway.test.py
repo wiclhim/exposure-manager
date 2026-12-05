@@ -43,8 +43,10 @@ try:
     assert get("symbols=00631L&flow=00631L&threshold=1000000")[0] == 200
     assert requests[-1] == ("GET", "/quotes?symbols=00631L&flow=00631L&threshold=1000000")
     assert get("symbols=00631L&flow=00631L", route="stream")[0] == 200
+    assert get("symbols=00631L&flow=00631L&mode=xq", route="stream")[0] == 200
+    assert requests[-1] == ("GET", "/stream?symbols=00631L&flow=00631L&mode=xq")
     assert get("symbols=00631L")[0] == 200, "existing quote clients still work"
-    for query in ("symbols=00631L&flow=IX0001", "symbols=00631L&flow=0050", "symbols=00631L&threshold=1000000", "symbols=00631L&flow=00631L&threshold=NaN", "symbols=00631L&flow=00631L&threshold=0", "symbols=00631L&flow=00631L&flow=00631L", "symbols=00631L&token=anything"):
+    for query in ("symbols=00631L&flow=IX0001", "symbols=00631L&flow=0050", "symbols=00631L&threshold=1000000", "symbols=00631L&mode=xq", "symbols=00631L&flow=00631L&mode=lots", "symbols=00631L&flow=00631L&threshold=NaN", "symbols=00631L&flow=00631L&threshold=0", "symbols=00631L&flow=00631L&flow=00631L", "symbols=00631L&token=anything"):
         before=len(requests)
         assert get(query)[0] == 400, query
         assert len(requests) == before, "rejected input never reaches the brokerage relay"
