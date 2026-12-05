@@ -1,18 +1,18 @@
 /* Existing application behavior lives in the legacy layer; this layer owns the
    approved mist white, wine red and muted gold visual system. */
-@import url('/install.css?v=e87bd6be221e1f240981') layer(legacy);
-@import url('/styles.css?v=e87bd6be221e1f240981') layer(legacy);
-@import url('/settings.css?v=e87bd6be221e1f240981') layer(legacy);
-@import url('/rebalance.css?v=e87bd6be221e1f240981') layer(legacy);
-@import url('/beta-card.css?v=e87bd6be221e1f240981') layer(legacy);
-@import url('/rebalance-display.css?v=e87bd6be221e1f240981') layer(legacy);
-@import url('/rebalance-display-final.css?v=e87bd6be221e1f240981') layer(legacy);
-@import url('/page-colors.css?v=e87bd6be221e1f240981') layer(legacy);
-@import url('/index-signals.css?v=e87bd6be221e1f240981') layer(legacy);
-@import url('/overheat.css?v=e87bd6be221e1f240981') layer(legacy);
-@import url('/margin.css?v=e87bd6be221e1f240981');
-@import url('/mobile-layout.css?v=e87bd6be221e1f240981') layer(legacy);
-@import url('/cnn-sentiment.css?v=e87bd6be221e1f240981');
+@import url('/install.css?v=131abac6a0af8bce0799') layer(legacy);
+@import url('/styles.css?v=131abac6a0af8bce0799') layer(legacy);
+@import url('/settings.css?v=131abac6a0af8bce0799') layer(legacy);
+@import url('/rebalance.css?v=131abac6a0af8bce0799') layer(legacy);
+@import url('/beta-card.css?v=131abac6a0af8bce0799') layer(legacy);
+@import url('/rebalance-display.css?v=131abac6a0af8bce0799') layer(legacy);
+@import url('/rebalance-display-final.css?v=131abac6a0af8bce0799') layer(legacy);
+@import url('/page-colors.css?v=131abac6a0af8bce0799') layer(legacy);
+@import url('/index-signals.css?v=131abac6a0af8bce0799') layer(legacy);
+@import url('/overheat.css?v=131abac6a0af8bce0799') layer(legacy);
+@import url('/margin.css?v=131abac6a0af8bce0799');
+@import url('/mobile-layout.css?v=131abac6a0af8bce0799') layer(legacy);
+@import url('/cnn-sentiment.css?v=131abac6a0af8bce0799');
 
 :root {
   --paper:#f3f5f6; --white:#fff; --ink:#56616a; --muted:#68717a;
@@ -170,7 +170,7 @@ td { color:#3d4b55; font:400 13px var(--font-ui); padding:16px 12px; border-colo
 .overview-table-panel .holding-pnl-column { width:135px; }
 .overview-table-panel .holding-peak-column { width:115px; }
 .overview-table-panel .holding-gain-column { width:120px; }
-.overview-table-panel .overview-asset-heading strong { color:var(--heading-color); font:600 14px var(--font-ui); }
+.overview-table-panel .overview-asset-heading strong { color:var(--metric-color); font:600 14px var(--font-ui); }
 .asset-name strong { color:var(--heading-color); }
 .overview-asset>small,.asset-name small { color:var(--muted); font:400 11px var(--font-ui); }
 .tag { border-radius:3px; padding:2px 5px; font:400 9px/1.5 var(--font-ui); }
