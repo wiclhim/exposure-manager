@@ -7,6 +7,7 @@ import sys
 from types import SimpleNamespace
 
 sys.modules["shioaji"] = SimpleNamespace()
+sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 spec = importlib.util.spec_from_file_location("relay", Path(__file__).parents[1] / "scripts/shioaji-feed.py")
 relay = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(relay)

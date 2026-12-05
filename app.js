@@ -3,7 +3,7 @@
   const STORE_KEY = 'exposureManager.v1';
   const defaults = {
     holdings: [], cash: 0, history: [], quoteCache: {}, marketHistory: null, indexHistory: [],
-    marginHistory: [], vixHistory: [], cnnSentiment: null, holdingHighs: {},
+    marginHistory: [], vixHistory: [], cnnSentiment: null, holdingHighs: {}, stockFlowHistory: {}, stockFlowThresholds: {},
     settings: { targetBeta: 1, tolerance: 10, target: { lever: 20, core: 60, cash: 20 }, refreshSeconds: 60, benchmark: '0050' }
   };
   let isRefreshing = false;
@@ -15,6 +15,7 @@
   let marketStream = null;
   let marketStreamKey = '';
   let marketFrame = null;
+  let activeStockFlow = null;
   const liveMarketQuotes = new Map();
   let swapSymbolDebounce = null;
   const SHIOAJI_STORE = 'exposureShioajiLocal.v1';
@@ -92,6 +93,8 @@
         marginHistory: MarginData.mergeHistory(parsed.marginHistory),
         vixHistory: mergeVixHistory([], parsed.vixHistory),
         cnnSentiment: CnnSentiment.merge(parsed.cnnSentiment),
+        stockFlowHistory: StockFlowData.history(parsed.stockFlowHistory),
+        stockFlowThresholds: StockFlowData.thresholds(parsed.stockFlowThresholds),
         quoteCache: object(parsed.quoteCache)?parsed.quoteCache:{},
         cashChanges: Array.isArray(parsed.cashChanges)?parsed.cashChanges:[],
         rebalanceLog: Array.isArray(parsed.rebalanceLog)?parsed.rebalanceLog:[]
@@ -292,6 +295,7 @@
     }).join('');
     renderMarketCard();
     publishIndexQuotes();
+    window.dispatchEvent(new Event('exposure-holdings-changed'));
   }
   function renderMarketCard() {
     const symbol = String(state.settings.benchmark || '0050').toUpperCase();
@@ -687,7 +691,7 @@
               source.onmessage?.({ data:frame.slice(6) });
             }
           }
-          if (pending.length > 65536) break;
+          if (pending.length > 262144) break;
         }
       } catch {
         // Report the interruption through the same handler as EventSource.
@@ -704,10 +708,11 @@
     const marketSymbols = MarketQuotes.marketSymbols(state.settings.benchmark);
     const symbols = currentQuoteSymbols().slice(0, 100);
     const origin = quoteOrigin();
-    const key = origin + '|' + symbols.join(',');
+    const key = origin + '|' + symbols.join(',') + (activeStockFlow ? '|' + activeStockFlow.symbol + ':' + activeStockFlow.threshold : '');
     if (marketStreamKey === key && marketStream?.readyState !== 2) return;
     stopMarketStream();
     const query = new URLSearchParams({ symbols: symbols.join(',') });
+    if(activeStockFlow){query.set('flow',activeStockFlow.symbol);query.set('threshold',activeStockFlow.threshold);}
     const url = origin + '/stream?' + query;
     if (origin !== SHIOAJI_NGROK && typeof EventSource === 'undefined') return;
     const source = origin === SHIOAJI_NGROK ? openNgrokStream(url) : new EventSource(url);
@@ -724,6 +729,15 @@
       if (body?.state !== 'connected' && body?.state !== 'reconnecting') return;
       const health=MarketQuotes.connectionStatus(body,true,Date.now(),state.settings.benchmark);
       showQuoteStatus(health.text,origin,health.delayed);
+      if(body.stockFlow&&activeStockFlow&&body.stockFlow.symbol===activeStockFlow.symbol&&body.stockFlow.threshold===activeStockFlow.threshold){
+        state.stockFlowHistory=state.stockFlowHistory||{};
+        const previous=state.stockFlowHistory[body.stockFlow.symbol];
+        const next=StockFlowData.merge(previous,body.stockFlow);
+        if(next&&JSON.stringify(next)!==JSON.stringify(previous)){
+          state.stockFlowHistory[body.stockFlow.symbol]=next;persist();
+          window.dispatchEvent(new Event('exposure-stock-flow'));
+        }
+      }
       let changed = false;
       const quotes = normalizedShioajiQuotes(body, symbols);
       for (const quote of quotes) {
@@ -840,7 +854,7 @@
     nextQuoteRetry = 0;
     quoteTimer = setInterval(() => {
       if (document.hidden || reconnectTimer!==null || Date.now() < nextQuoteRetry) return;
-      const expectedStreamKey = quoteOrigin() + '|' + currentQuoteSymbols().slice(0, 100).join(',');
+      const expectedStreamKey = quoteOrigin() + '|' + currentQuoteSymbols().slice(0, 100).join(',') + (activeStockFlow ? '|' + activeStockFlow.symbol + ':' + activeStockFlow.threshold : '');
       let combined = marketStream?.readyState === 1 && marketStream.holdingsSync === true && marketStreamKey === expectedStreamKey;
       const health=MarketQuotes.connectionStatus({state:'connected',quotes:MarketQuotes.marketSymbols(state.settings.benchmark).map(marketQuote).filter(Boolean)},true,Date.now(),state.settings.benchmark);
       if (marketStream?.readyState===1 && marketStreamKey===expectedStreamKey && health.delayed) {
@@ -1007,7 +1021,9 @@
       const marginHistory = MarginData.mergeHistory(state.marginHistory, data.marginHistory);
       const vixHistory = mergeVixHistory(state.vixHistory, data.vixHistory);
       const cnnSentiment = CnnSentiment.merge(state.cnnSentiment,normalized.cnnSentiment);
-      state={...normalized,indexHistory,marginHistory,vixHistory,cnnSentiment,history:[...mergedHistory.values()]};
+      const stockFlowHistory=StockFlowData.history(state.stockFlowHistory,normalized.stockFlowHistory);
+      const stockFlowThresholds={...StockFlowData.thresholds(state.stockFlowThresholds),...normalized.stockFlowThresholds};
+      state={...normalized,indexHistory,marginHistory,vixHistory,cnnSentiment,stockFlowHistory,stockFlowThresholds,history:[...mergedHistory.values()]};
       resetPortfolioRuntime();
       persist();renderAll();renderSettings();
       window.dispatchEvent(new Event('exposure-market-history-changed'));
@@ -1017,6 +1033,8 @@
   }
   function resetPortfolioRuntime() {
     connectionVersion++;pendingQuoteRefresh=null;
+    activeStockFlow=null;
+    window.dispatchEvent(new Event('exposure-stock-flow-reset'));
     resetQuoteRetry();stopMarketStream();liveMarketQuotes.clear();
     Object.assign(rebalanceUi,{beta:null,mode:'normal',precision:1000,excluded:new Set(),from:'',to:'',confirmation:''});
   }
@@ -1532,6 +1550,20 @@
     merge(bundle){state.cnnSentiment=CnnSentiment.merge(state.cnnSentiment,bundle);persist();return state.cnnSentiment;}
   };
   window.exposureVixQuote=()=>indexQuoteReading(MarketQuotes.VIX);
+  window.exposureStockFlow={
+    holdings:()=>state.holdings.filter(h=>StockFlowData.symbol(h.symbol)).map(h=>({symbol:h.symbol,name:h.name||h.symbol})),
+    read:symbol=>state.stockFlowHistory?.[symbol]||null,
+    threshold:symbol=>state.stockFlowThresholds?.[symbol]||1000000,
+    connected:()=>shioajiEnabled&&marketStream?.readyState===1,
+    watch(symbol,threshold){
+      if(!symbol){activeStockFlow=null;if(shioajiEnabled)connectMarketStream();return;}
+      if(!StockFlowData.symbol(symbol)||!StockFlowData.threshold(threshold)||!state.holdings.some(h=>h.symbol===symbol))return;
+      activeStockFlow={symbol,threshold};state.stockFlowThresholds=state.stockFlowThresholds||{};
+      state.stockFlowThresholds[symbol]=threshold;persist();
+      if(shioajiEnabled)connectMarketStream();
+      window.dispatchEvent(new Event('exposure-stock-flow'));
+    }
+  };
   window.exposureRefreshIndexQuote=()=>refreshQuotes(true);
   init();
 })();

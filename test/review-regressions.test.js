@@ -12,6 +12,7 @@ function harness(){
   }
   const element=id=>{if(!nodes.has(id)){const node=make();node.id=id;}return nodes.get(id)};
   const context={Date:Clock,IndexRisk:require('../risk-engine'),MarginData:require('../margin-data'),CnnSentiment:require('../cnn-sentiment'),confirm:()=>true,window:{dispatchEvent(){}},document:{hidden:false,getElementById:element,createElement:make,body:{appendChild(){}}},localStorage:{getItem:()=>null},Event:class{constructor(type){this.type=type}},messages:[],writes:0,Blob,URL:{createObjectURL(blob){context.download=blob;return 'blob:test'},revokeObjectURL(){}}};
+  context.StockFlowData=require('../stock-flow-data');
   vm.createContext(context);vm.runInContext(fs.readFileSync(path.join(__dirname,'../market-quotes.js'),'utf8'),context);
   const source=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8').replace('  init();',`
     globalThis.reviewApi={set(value){state=value;persist=()=>{globalThis.writes++};renderAll=()=>{};renderSettings=()=>{};renderFamiliarSettings=()=>{};renderCashAdjustmentPreview=()=>{};notify=value=>globalThis.messages.push(value);refreshQuotes=async()=>true;},
@@ -68,6 +69,16 @@ check('delayed quotes never display a green status dot',()=>{
   await api.restore({text:async()=>JSON.stringify(exported)});
   assert.equal(api.get().cnnSentiment.fear.value,36,'older imports cannot replace newer source observations');
   console.log('PASS: CNN current values/history export, legacy restore and newer-data merge');
+  const flow={version:1,symbol:'00631L',date:'2026-11-27',threshold:1e6,epoch:'a'.repeat(32),generation:1,revision:1,complete:true,status:'ready',replace:true,quoteTime:Date.parse('2026-11-27T13:30:00+08:00'),bars:[[810,100,10,10,0,0,0,0]]};
+  api.get().stockFlowHistory={'00631L':flow};api.get().stockFlowThresholds={'00631L':1e6};
+  api.backup();const flowExport=JSON.parse(await context.download.text());
+  assert.equal(flowExport.stockFlowHistory['00631L'].bars[0][3],10);assert.equal(flowExport.stockFlowThresholds['00631L'],1e6);
+  await api.restore({text:async()=>JSON.stringify({holdings:[],settings:{}})});
+  assert.equal(api.get().stockFlowHistory['00631L'].date,'2026-11-27','legacy backups preserve cached stock flow');
+  assert.equal(api.get().stockFlowThresholds['00631L'],1e6,'legacy backups preserve the corresponding threshold');
+  await api.restore({text:async()=>JSON.stringify(flowExport)});
+  assert.equal(api.get().stockFlowThresholds['00631L'],1e6);
+  console.log('PASS: stock-flow minute data/threshold backup, legacy import retention and restore');
   for(const failure of failures)console.error('FAIL: '+failure.name+' — '+failure.message);
   assert.equal(failures.length,0,'review findings must remain fixed');
 })().catch(error=>{console.error(error);process.exitCode=1});

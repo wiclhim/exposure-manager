@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import shioaji as sj
+from stock_flow import StockFlowStore, STOCK, valid_threshold, DEFAULT_THRESHOLD, delta as flow_delta
 
 
 PORT = 8765
@@ -54,7 +55,7 @@ def allowed_request(headers, remote_host, remote_login):
 
 
 class QuoteFeed:
-    def __init__(self, previous_quotes=()):
+    def __init__(self, previous_quotes=(), flow_directory=None):
         self.state = "connecting"
         self.lock = Lock()
         self.asked = set()
@@ -65,10 +66,12 @@ class QuoteFeed:
         self.close_attempts = {}
         self.last_health = None
         self.disconnected_since = None
+        self.flows = StockFlowStore(flow_directory)
 
     def on_broker_event(self, response_code, event_code, info, event):
         log_broker_event(response_code, event_code, info, event)
         if event_code in (1, 2, 12, 17):
+            self.flows.disconnected()
             with self.lock:
                 if self.disconnected_since is None:
                     self.disconnected_since = int(datetime.now(TAIPEI).timestamp() * 1000)
@@ -119,6 +122,27 @@ class QuoteFeed:
             previous = self.quotes.get(code)
             if code in self.asked and (not previous or previous["quoteTime"] <= millis):
                 self.quotes[code] = quote
+        self.flows.record(event, stamp)
+
+    def read_flow(self, code, threshold):
+        now = datetime.now(TAIPEI)
+        with self.lock:
+            quote_date = self.quotes.get(code, {}).get("date")
+        # Outside the session show the latest trading day, not a fabricated
+        # weekend/overnight line. During a weekday session request today's data.
+        if now.weekday() < 5 and now.hour >= 9:
+            date = now.date().isoformat()
+        else:
+            previous = now - timedelta(days=1)
+            while previous.weekday() >= 5:
+                previous -= timedelta(days=1)
+            date = quote_date or previous.date().isoformat()
+        try:
+            if self.flows.ensure(code, date, now):
+                self.requests.put_nowait(("flow", code, date))
+        except OSError:
+            log.warning("stock flow request budget could not be saved")
+        return self.flows.snapshot(code, threshold)
 
     def seed_previous_close(self, contract):
         # Reuse the already-loaded contract after restarting outside market hours.
@@ -246,6 +270,19 @@ class QuoteFeed:
             except Empty:
                 self.sync_close_if_needed(api)
                 continue
+            if isinstance(code, tuple) and code[0] == "flow":
+                _, symbol, date = code
+                try:
+                    contract = api.contracts.get(symbol)
+                    if contract is None or contract.security_type != sj.SecurityType.Stock:
+                        raise LookupError(symbol)
+                    data = api.ticks(contract, date=date, timeout=8000)
+                    self.flows.apply_history(symbol, date, data)
+                    log.info("stock flow history received: %s %s", symbol, date)
+                except Exception as error:
+                    self.flows.apply_history(symbol, date, None, failed=True)
+                    log.warning("stock flow history failed: %s %s", symbol, type(error).__name__)
+                continue
             try:
                 contract = api.contracts.get(code)
                 if contract is None or contract.security_type not in (sj.SecurityType.Stock, sj.SecurityType.Index):
@@ -294,7 +331,7 @@ def serve(keys):
                 latest[code] = {**quote, "quoteTime": stamp, "price": price}
         except (KeyError, TypeError, ValueError, OverflowError):
             continue
-    feed = QuoteFeed(latest.values())
+    feed = QuoteFeed(latest.values(), cache_path.with_name("stock-flow") if cache_path else None)
     feed.read((*MARKET_SYMBOLS, VIX, *latest))
     if cache_path:
         def save_quotes():
@@ -309,6 +346,7 @@ def serve(keys):
                         temporary.write_text(body, encoding="utf-8")
                         os.replace(temporary, cache_path)
                         previous = body
+                    feed.flows.save()
                 except OSError:
                     log.warning("quote cache write failed")
                 sleep(60)
@@ -348,11 +386,17 @@ def serve(keys):
             if target.path not in ("/quotes", "/stream"):
                 self.send_error(404)
                 return
-            raw = parse_qs(target.query).get("symbols", ["0050,IX0001"])[0]
+            query = parse_qs(target.query)
+            raw = query.get("symbols", ["0050,IX0001"])[0]
             if len(raw) > MAX_SYMBOLS * 13:
                 self.send_error(400)
                 return
             symbols = list(dict.fromkeys(code for code in raw.split(",") if re.fullmatch(r"[A-Z0-9.-]{1,12}", code)))
+            flow = query.get("flow", [""])[0]
+            threshold = valid_threshold(query.get("threshold", [DEFAULT_THRESHOLD])[0])
+            if flow and (not STOCK.fullmatch(flow) or flow not in symbols or threshold is None):
+                self.send_error(400)
+                return
             if target.path == "/stream":
                 if not 1 <= len(symbols) <= MAX_SYMBOLS:
                     self.send_error(400)
@@ -361,11 +405,14 @@ def serve(keys):
                     self.send_error(503)
                     return
                 try:
-                    self.stream_quotes(origin, symbols)
+                    self.stream_quotes(origin, symbols, flow, threshold)
                 finally:
                     stream_slots.release()
                 return
-            body = json.dumps(feed.read(symbols[:MAX_SYMBOLS]), ensure_ascii=False).encode("utf-8")
+            snapshot = feed.read(symbols[:MAX_SYMBOLS])
+            if flow:
+                snapshot["stockFlow"] = feed.read_flow(flow, threshold)
+            body = json.dumps(snapshot, ensure_ascii=False).encode("utf-8")
             self.quote_headers(origin, "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -380,12 +427,13 @@ def serve(keys):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
 
-        def stream_quotes(self, origin, symbols):
+        def stream_quotes(self, origin, symbols, flow="", threshold=DEFAULT_THRESHOLD):
             self.quote_headers(origin, "text/event-stream; charset=utf-8")
             self.end_headers()
             self.connection.settimeout(5)
             market_symbols = [code for code in symbols if code in (symbols[0], INDEX, VIX)]
             previous_market = None
+            previous_flow = None
             cycle = 0
             try:
                 while True:
@@ -401,11 +449,16 @@ def serve(keys):
                         }
                         snapshot = {**snapshot, "holdingsSync": True}
                     frame = ": heartbeat\n\n"
-                    if full_sync or market != previous_market:
+                    current_flow = feed.read_flow(flow, threshold) if flow else None
+                    changed_flow = flow_delta(current_flow, previous_flow)
+                    if changed_flow:
+                        snapshot = {**snapshot, "stockFlow": changed_flow}
+                    if full_sync or market != previous_market or changed_flow:
                         frame = "data: " + json.dumps(snapshot, ensure_ascii=False) + "\n\n"
                     self.wfile.write(frame.encode("utf-8"))
                     self.wfile.flush()
                     previous_market = market
+                    previous_flow = current_flow
                     cycle = (cycle + 1) % (HOLDINGS_INTERVAL // STREAM_INTERVAL)
                     sleep(STREAM_INTERVAL)
             except OSError:

@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict'),Flow=require('../stock-flow-data');
+const now=Date.parse('2026-12-05T10:00:00+08:00');
+const base={version:1,symbol:'00631L',date:'2026-12-04',threshold:1e6,epoch:'a'.repeat(32),generation:1,revision:3,complete:true,status:'ready',replace:true,quoteTime:Date.parse('2026-12-04T09:01:00+08:00'),bars:[[540,100,15,10,0,0,5,0]]};
+assert.deepEqual(Flow.normalize(base,now),base);
+const update={...base,replace:false,revision:4,bars:[[541,101,2,0,0,2,0,0]]};
+const merged=Flow.merge(base,update,now);
+assert.equal(merged.bars.length,2);assert.deepEqual(Flow.merge(merged,update,now),merged,'replayed minute replacements are idempotent');
+assert.deepEqual(Flow.merge(merged,{...base,revision:1},now),merged,'out-of-order frames cannot erase new data');
+assert.deepEqual(Flow.merge(merged,{...update,epoch:'b'.repeat(32)},now),merged,'a delta from a new service requires a full snapshot');
+assert.equal(Flow.merge(null,update,now),null);
+assert.equal(Flow.merge(base,{...base,threshold:2e6,generation:2,bars:[]},now).bars.length,0,'a new classification must not retain old bars');
+assert.equal(Flow.merge(base,{...base,epoch:'b'.repeat(32),status:'loading',bars:[]},now).bars.length,1,'an empty reconnect retains saved data with a partial marker');
+for(const bad of [{...base,date:'2027-01-01'},{...base,date:'2026-02-30'},{...base,threshold:0},{...base,bars:[[540,100,100,1,0,0,0,0]]},{...base,bars:[[900,100,1,1,0,0,0,0]]},{...base,bars:[base.bars[0],base.bars[0]]},{...base,quoteTime:now+600000},{...base,bars:[[540,NaN,1,1,0,0,0,0]]}])assert.equal(Flow.normalize(bad,now),null);
+assert.deepEqual(Flow.history({'00631L':base},{'00631L':{...base,date:'2026-12-03',quoteTime:null}})['00631L'],base,'older backups keep the newer stored session');
+assert.deepEqual(Flow.thresholds({'00631L':1e6,'IX0001':1e6,'0050':-1}),{'00631L':1e6});
+assert.ok(JSON.stringify({...base,bars:Array.from({length:271},(_,i)=>[540+i,100,100000,100000,0,0,0,0])}).length<32768,'a full session fits the bounded stream buffer');
+console.log('PASS: stock flow frames, minute replacement, source generations, malformed values, classification changes and portable history');
