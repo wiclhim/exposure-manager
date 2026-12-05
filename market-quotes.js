@@ -4,6 +4,10 @@
   const VIX='TAIWANVIX';
   const CLOCK_SKEW_MS=5*60*1000;
   const symbol=value=>String(value||'').trim().toUpperCase();
+  function securityName(code,...candidates){
+    const normalized=symbol(code);
+    return candidates.find(value=>typeof value==='string'&&value.trim()&&symbol(value)!==normalized)?.trim()||'';
+  }
   const symbols=values=>[...new Set(values.map(symbol).filter(s=>/^[A-Z0-9.-]{1,12}$/.test(s)))];
   const marketSymbols=benchmark=>symbols([symbol(benchmark)||'0050',INDEX,VIX]);
   function privateOrigin(value) {
@@ -61,7 +65,9 @@
       saved.set(quote.symbol,latestQuote([quote,saved.get(quote.symbol)]));
     }
     for(const symbol of new Set([...result.keys(),...refs.keys()])){
-      const quote=latestQuote([result.get(symbol),saved.get(symbol)]);
+      const latest=latestQuote([result.get(symbol),saved.get(symbol)]);
+      const name=securityName(symbol,result.get(symbol)?.name,latest?.name,saved.get(symbol)?.name);
+      const quote=latest&&name?{...latest,name}:latest;
       const move=dailyMove(quote),ref=refs.get(symbol);
       if(result.has(symbol)){
         if(quote)result.set(symbol,quote);else result.delete(symbol);
@@ -129,5 +135,5 @@
     if(!appliedDate)return Infinity;
     return rows.filter(row=>row.date>appliedDate).length;
   }
-  return {INDEX,VIX,symbol,symbols,marketSymbols,privateOrigin,timestamp,localBatch,dailyMove,latestQuote,referenceBatch,connectionStatus,shioajiIndexBar,gainToHigh,previousWeekday,expectedClosingDay,historyRefreshAfter,historyCovered,tradingDaysSince};
+  return {INDEX,VIX,symbol,securityName,symbols,marketSymbols,privateOrigin,timestamp,localBatch,dailyMove,latestQuote,referenceBatch,connectionStatus,shioajiIndexBar,gainToHigh,previousWeekday,expectedClosingDay,historyRefreshAfter,historyCovered,tradingDaysSince};
 });

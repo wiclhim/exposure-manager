@@ -62,6 +62,8 @@ class QuoteFeed:
         self.unsupported = set()
         self.quotes = {quote["symbol"]: quote for quote in previous_quotes}
         self.references = {}
+        self.names = {q["symbol"]: q["name"].strip() for q in self.quotes.values()
+                      if isinstance(q.get("name"), str) and q["name"].strip() and q["name"].strip().upper() != q["symbol"]}
         self.requests = Queue()
         self.close_attempts = {}
         self.last_health = None
@@ -124,6 +126,8 @@ class QuoteFeed:
         with self.lock:
             previous = self.quotes.get(code)
             if code in self.asked and (not previous or previous["quoteTime"] <= millis):
+                if code in self.names:
+                    quote["name"] = self.names[code]
                 self.quotes[code] = quote
         self.flows.record(event, stamp)
 
@@ -146,6 +150,15 @@ class QuoteFeed:
         except OSError:
             log.warning("stock flow request budget could not be saved")
         return self.flows.snapshot(code, threshold, mode)
+
+    def seed_name(self, contract):
+        code, name = str(getattr(contract, "code", "")).strip(), getattr(contract, "name", None)
+        if not code or not isinstance(name, str) or not name.strip() or name.strip().upper() == code:
+            return
+        with self.lock:
+            self.names[code] = name.strip()
+            if code in self.quotes:
+                self.quotes[code] = {**self.quotes[code], "name": name.strip()}
 
     def seed_previous_close(self, contract):
         # Reuse the already-loaded contract after restarting outside market hours.
@@ -290,8 +303,10 @@ class QuoteFeed:
                 contract = api.contracts.get(code)
                 if contract is None or contract.security_type not in (sj.SecurityType.Stock, sj.SecurityType.Index):
                     raise LookupError(code)
+                self.seed_name(contract)
                 try:
                     info = api.contracts.info(contract) if hasattr(api.contracts, "info") else contract
+                    self.seed_name(info)
                     self.seed_previous_close(info)
                     info_date = str(getattr(info, "update_date", "")).replace("/", "-")
                     level = getattr(info, "disposition_level", None)

@@ -51,6 +51,7 @@
   const betaFmt = value => Number(value || 0).toFixed(2);
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+  const holdingName = (h,fallback='名稱待同步') => MarketQuotes.securityName(h.symbol,h.name,h.quote?.name,state.quoteCache?.[h.symbol]?.name)||fallback;
   const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const fmtTime = timestamp => {
     if (!timestamp) return '時間未提供';
@@ -282,7 +283,7 @@
     const body = $('overviewHoldingsBody');
     const search=($('overviewHoldingSearch').value||'').trim().toLowerCase();
     const holdings=state.holdings.filter(h=>h.symbol);
-    const visible=holdings.filter(h=>`${h.symbol} ${h.name||''}`.toLowerCase().includes(search)).sort((a,b)=>marketValue(b)-marketValue(a));
+    const visible=holdings.filter(h=>`${h.symbol} ${holdingName(h,'')}`.toLowerCase().includes(search)).sort((a,b)=>marketValue(b)-marketValue(a));
     $('overviewHoldingsCount').textContent=search?`顯示 ${visible.length} / ${holdings.length} 檔`:`共 ${holdings.length} 檔持股`;
     if (!visible.length) body.innerHTML = `<tr><td colspan="9" class="empty-cell">${search?'找不到符合的持股。':'尚未新增持股，請至「設定 → 持股」輸入資料。'}</td></tr>`;
     else body.innerHTML = visible.map(h => {
@@ -290,7 +291,7 @@
       const cost=costOf(h),pnl=holdingPnl(h);
       const pnlClass=pnl?.amount>0?'holding-profit':pnl?.amount<0?'holding-loss':'';
       const pnlText=pnl?`${signedMoney2(pnl.amount)}<small class="holding-pnl-percent">${pnl.percent>0?'+':''}${pnl.percent.toFixed(2)}%</small>`:'—';
-      const symbol=escapeHtml(h.symbol),name=escapeHtml(h.name||h.symbol),category=categoryName(h.category);
+      const symbol=escapeHtml(h.symbol),name=escapeHtml(holdingName(h)),category=categoryName(h.category);
       return `<tr><td><div class="overview-asset"><div class="overview-asset-heading"><strong title="${symbol}">${symbol}</strong><span class="tag ${categoryClass(h.category)}" title="${category}">${h.category==='cash'?'類現金':category}</span></div><small title="${name}">${name}</small></div></td><td class="right">${price ? money2(price) : '—'}</td><td class="right">${cost==null?'—':money2(cost)}</td><td class="right">${money(marketValue(h))}</td><td class="right holding-pnl ${pnlClass}">${pnlText}</td><td class="right">${number(h.quantity)}</td><td class="right">${pct(p.total ? marketValue(h)/p.total*100 : 0)}</td><td class="right">${high?`${money2(high.highPrice)}<small class="holding-high-date">${escapeHtml(high.highPriceDate||'')}</small>`:'—'}</td><td class="right">${gain==null?'—':gain===0?'已達高點':`+${gain.toFixed(2)}%`}</td></tr>`;
     }).join('');
     renderMarketCard();
@@ -375,7 +376,7 @@
       const qError = state.quoteCache[h.symbol]?.error;
       const qText = qError ? (q ? '更新失敗，沿用上次價' : '報價失敗') : q ? (isTaiwanMarketOpen() ? '盤中最後成交' : '盤後最後成交') : '等待永豐報價';
       const qClass = q && !qError ? 'live' : '';
-      return `<tr><td><div class="asset-cell"><div class="asset-avatar">${escapeHtml(String(h.symbol).slice(0,4))}</div><div class="asset-name"><strong>${escapeHtml(h.name || h.symbol)}</strong><small>${escapeHtml(h.symbol)}</small></div></div></td><td><span class="tag ${categoryClass(h.category)}">${categoryName(h.category)}</span></td><td class="right">${number(h.quantity)}</td><td class="right">${costOf(h)==null?'—':money2(costOf(h))}</td><td class="right">${priceOf(h) ? money2(priceOf(h)) : '—'}</td><td class="right">${money(marketValue(h))}</td><td class="right">${betaFmt(h.beta)}</td><td><span class="quote-status ${qClass}" title="${q ? `更新 ${fmtTime(q.quoteTime || q.lastUpdated)}` : ''}">${qText}</span></td><td><button class="table-action" data-edit="${h.id}">編輯</button> <button class="table-action danger" data-delete="${h.id}">刪除</button></td></tr>`;
+      return `<tr><td><div class="asset-cell"><div class="asset-avatar">${escapeHtml(String(h.symbol).slice(0,4))}</div><div class="asset-name"><strong>${escapeHtml(holdingName(h))}</strong><small>${escapeHtml(h.symbol)}</small></div></div></td><td><span class="tag ${categoryClass(h.category)}">${categoryName(h.category)}</span></td><td class="right">${number(h.quantity)}</td><td class="right">${costOf(h)==null?'—':money2(costOf(h))}</td><td class="right">${priceOf(h) ? money2(priceOf(h)) : '—'}</td><td class="right">${money(marketValue(h))}</td><td class="right">${betaFmt(h.beta)}</td><td><span class="quote-status ${qClass}" title="${q ? `更新 ${fmtTime(q.quoteTime || q.lastUpdated)}` : ''}">${qText}</span></td><td><button class="table-action" data-edit="${h.id}">編輯</button> <button class="table-action danger" data-delete="${h.id}">刪除</button></td></tr>`;
     }).join('');
   }
   function calculateRebalance() {
@@ -786,6 +787,11 @@
   }
   function updateQuoteEverywhere(symbol, quote) {
     if(!MarketQuotes.latestQuote([quote]))return;
+    const name=MarketQuotes.securityName(symbol,quote.name);
+    if(name){
+      state.holdings.forEach(h=>{if(String(h.symbol).toUpperCase()===symbol&&!MarketQuotes.securityName(symbol,h.name))h.name=name;});
+      if(state.quoteCache[symbol]&&!MarketQuotes.securityName(symbol,state.quoteCache[symbol].name))state.quoteCache[symbol]={...state.quoteCache[symbol],name};
+    }
     const previous=MarketQuotes.latestQuote([state.quoteCache[symbol]]),older=MarketQuotes.timestamp(quote.quoteTime||quote.lastUpdated),newer=MarketQuotes.timestamp(previous?.quoteTime||previous?.lastUpdated);
     if(older&&newer&&older<newer)return;
     state.quoteCache[symbol] = quote;
@@ -887,7 +893,7 @@
   function openEditHolding(id) {
     const h=state.holdings.find(x=>x.id===id); if(!h)return;
     clearHoldingForm(); $('holdingModalTitle').textContent='編輯持股'; $('editHoldingId').value=h.id;
-    $('assetSymbol').value=h.symbol; $('assetName').value=h.name||''; $('assetCategory').value=h.category||'core'; $('assetBeta').value=h.beta ?? 1;
+    $('assetSymbol').value=h.symbol; $('assetName').value=holdingName(h,''); $('assetCategory').value=h.category||'core'; $('assetBeta').value=h.beta ?? 1;
     $('assetQuantity').value=h.quantity ?? 0; $('assetCost').value=costOf(h) ?? ''; $('assetPrice').value=manualPrice(h);
     $('deleteHoldingBtn').hidden=false;
     const q=quoteOf(h); $('assetQuoteHint').textContent=q?`目前報價 ${money2(q.price)} · 更新 ${fmtTime(q.quoteTime||q.lastUpdated)}；手動備援價 ${money2(manualPrice(h))}`:'此標的尚無 API 報價，將先使用手動價格。';
@@ -911,7 +917,7 @@
   }
   function openSwapModal() {
     if(!state.holdings.length){notify('請先新增至少一筆持倉，再使用標的互換。');return;}
-    $('swapFrom').innerHTML=state.holdings.map(h=>`<option value="${h.id}">${escapeHtml(h.symbol)}｜${escapeHtml(h.name||h.symbol)}（${money(marketValue(h))}）</option>`).join('');
+    $('swapFrom').innerHTML=state.holdings.map(h=>`<option value="${h.id}">${escapeHtml(h.symbol)}｜${escapeHtml(holdingName(h))}（${money(marketValue(h))}）</option>`).join('');
     const h=state.holdings[0]; $('swapSymbol').value=''; $('swapName').value=''; $('swapBeta').value=Number(h.beta||1); $('swapPrice').value='0';
     $('swapPreview').innerHTML='<span>輸入新標的代號、Beta 與價格後，這裡會顯示互換結果。</span>';
     $('swapQuoteStamp').textContent='尚未取得新標的報價';
@@ -993,7 +999,7 @@
     const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
   }
   function exportHoldings() {
-    const rows=[['代號','名稱','分類','數量','成本均價','目前價格','市值','Beta','報價時間','52 週最高價','高點日期','回到高點需漲%','未實現損益','未實現報酬率%'],...state.holdings.map(h=>{const high=holdingHighOf(h.symbol),gain=MarketQuotes.gainToHigh(priceOf(h),high?.highPrice),pnl=holdingPnl(h),quote=quoteOf(h);return [h.symbol,h.name,categoryName(h.category),h.quantity,costOf(h),priceOf(h),marketValue(h),h.beta,fmtTime(quote?.quoteTime||quote?.lastUpdated),high?.highPrice,high?.highPriceDate,gain?.toFixed(2),pnl?.amount.toFixed(2),pnl?.percent.toFixed(2)];})];
+    const rows=[['代號','名稱','分類','數量','成本均價','目前價格','市值','Beta','報價時間','52 週最高價','高點日期','回到高點需漲%','未實現損益','未實現報酬率%'],...state.holdings.map(h=>{const high=holdingHighOf(h.symbol),gain=MarketQuotes.gainToHigh(priceOf(h),high?.highPrice),pnl=holdingPnl(h),quote=quoteOf(h);return [h.symbol,holdingName(h),categoryName(h.category),h.quantity,costOf(h),priceOf(h),marketValue(h),h.beta,fmtTime(quote?.quoteTime||quote?.lastUpdated),high?.highPrice,high?.highPriceDate,gain?.toFixed(2),pnl?.amount.toFixed(2),pnl?.percent.toFixed(2)];})];
     csvDownload(`exposure-manager-holdings-${today()}.csv`,rows);
   }
   function exportHistory() {
@@ -1277,7 +1283,7 @@
         meta.className='rb-stock-info';
         meta.querySelector('strong').innerHTML=`${escapeHtml(row.h.symbol)} ${category==='lever'?`<span class="rb-leverage-badge">${number(row.h.beta)}×</span>`:''}`;
         const quote=quoteOf(row.h);
-        meta.querySelector('small').textContent=row.h.name||row.h.symbol;
+        meta.querySelector('small').textContent=holdingName(row.h);
         const detail=document.createElement('small');detail.textContent=`市值 ${money(row.before*row.price)}`;meta.append(detail);
         const stamp=document.createElement('small');stamp.textContent=`股價 ${money2(row.price)}${quote?.date?` · 更新 ${quote.date}`:''}`;meta.append(stamp);
         head.prepend(meta);
@@ -1551,7 +1557,7 @@
   };
   window.exposureVixQuote=()=>indexQuoteReading(MarketQuotes.VIX);
   window.exposureStockFlow={
-    holdings:()=>state.holdings.filter(h=>StockFlowData.symbol(h.symbol)).map(h=>({symbol:h.symbol,name:h.name||h.symbol})),
+    holdings:()=>state.holdings.filter(h=>StockFlowData.symbol(h.symbol)).map(h=>({symbol:h.symbol,name:holdingName(h)})),
     read:symbol=>state.stockFlowHistory?.[symbol]||null,
     quote:symbol=>MarketQuotes.latestQuote([state.quoteCache?.[symbol],liveMarketQuotes.get(symbol)])||null,
     connected:()=>shioajiEnabled&&marketStream?.readyState===1,

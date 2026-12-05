@@ -31,6 +31,17 @@ check('an active stream never overrides a newer saved quote',()=>{
   const {api}=harness();api.live('0050',{symbol:'0050',price:110,quoteTime:now-300000});api.stream();assert.equal(api.market('0050').price,120);
   api.apply({state:'connected',stream:true,quotes:[{symbol:'0050',price:125,quoteTime:now+1000}]},false);assert.equal(api.market('0050').price,125);
 });
+check('contract names repair code-only legacy holdings and preserve custom names',()=>{
+  const {api,context}=harness(),h=api.get().holdings[0];h.name='0050';
+  api.apply({state:'connected',quotes:[{symbol:'0050',name:'元大台灣50',price:121,quoteTime:now+1000}]},false);
+  assert.equal(h.name,'元大台灣50');
+  assert.equal(context.window.exposureStockFlow.holdings()[0].name,'元大台灣50');
+  h.name='我的核心ETF';
+  api.apply({state:'connected',quotes:[{symbol:'0050',name:'元大台灣50',price:122,quoteTime:now+2000}]},false);
+  assert.equal(h.name,'我的核心ETF');
+  h.name='0050';h.quote=null;
+  assert.equal(context.window.exposureStockFlow.holdings()[0].name,'元大台灣50','saved quote metadata resolves names before another API request');
+});
 check('editing and restoring a stock symbol before blur preserves its cost',()=>{
   const {api,element}=harness();api.familiar();const workspace=element('familiarWorkspace');
   const card={dataset:{holding:'a'},querySelectorAll:()=>[]};

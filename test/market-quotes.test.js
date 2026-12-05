@@ -68,3 +68,10 @@ assert.equal(quotes.historyCovered('2026-11-30','2026-12-02','2026-11-30'),false
 assert.match(quotes.connectionStatus({...liveBody,closingPending:true},true,Date.parse('2026-11-30T17:00:00+08:00')).text,/收盤報價待補/);
 assert.match(quotes.connectionStatus({...liveBody,marketSession:'closed'},true,Date.parse('2026-11-30T17:00:00+08:00')).text,/盤後報價/);
 console.log('PASS: paired Shioaji quotes, invalid quotes, and 52-week recovery gain');
+assert.equal(quotes.securityName('00631L','00631l','  元大台灣50正2  '),'元大台灣50正2');
+assert.equal(quotes.securityName('00631L',null,'','00631L'),'');
+assert.equal(quotes.securityName('00631L','我的槓桿ETF','元大台灣50正2'),'我的槓桿ETF');
+const named=quotes.referenceBatch([{symbol:'00631L',price:25,name:'元大台灣50正2',quoteTime:Date.parse('2026-12-04T10:00:00+08:00')}],['00631L'],[],[{symbol:'00631L',price:26,quoteTime:Date.parse('2026-12-04T10:01:00+08:00')}])[0];
+assert.equal(named.price,26,'name enrichment cannot roll back a newer cached price');
+assert.equal(named.name,'元大台灣50正2');
+console.log('PASS: security names, symbol-placeholder rejection, custom labels and name enrichment without price rollback');

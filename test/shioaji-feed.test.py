@@ -56,6 +56,17 @@ assert saved_snapshot["references"][0]["previousClose"]==90, "snapshots must not
 dedup=relay.QuoteFeed();dedup.read(["0050","0050",relay.INDEX,relay.INDEX]);assert dedup.requests.qsize()==2
 print("PASS: signed and flat tick changes, invalid fields, simulated and stale ticks, and same-date cached contract references")
 
+feed.seed_name(SimpleNamespace(code='0050',name='  元大台灣50  '))
+assert tick('110')['name']=='元大台灣50', 'live callbacks preserve the loaded contract name'
+for name in (None,'','0050'):
+    feed.seed_name(SimpleNamespace(code='0050',name=name))
+    assert feed.snapshot(['0050'])['quotes'][0]['name']=='元大台灣50'
+named_snapshot=feed.snapshot(['0050'])
+restored=relay.QuoteFeed(q for q in named_snapshot['quotes'])
+assert restored.names['0050']=='元大台灣50', 'cached names survive restart and iterable input'
+assert named_snapshot['quotes'][0]['name']=='元大台灣50'
+print('PASS: existing contract names, live tick/cache persistence and invalid-name rejection without extra API calls')
+
 live = relay.QuoteFeed()
 live.read(["0050", relay.INDEX])
 live.set_state("connected")

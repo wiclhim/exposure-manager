@@ -35,7 +35,7 @@
     if(active&&!all.some(row=>row.symbol===active))close();
     const holdings=[...new Map(all.map(row=>[row.symbol,row])).values()].filter(row=>(row.symbol+' '+row.name).toLowerCase().includes(search));
     const next=JSON.stringify(holdings);
-    if(next!==signature){signature=next;host.innerHTML=holdings.length?`<div class="flow-section-title"><h3>個股當日走勢</h3><span>股價・均價・大小單買賣力</span></div><div class="flow-stock-list">`+holdings.map(row=>`<button type="button" class="stock-flow-trigger" data-flow-symbol="${escape(row.symbol)}" aria-haspopup="dialog" aria-controls="stockFlowDialog"><span><strong>${escape(row.symbol)}</strong><span>${escape(row.name)}</span></span><span class="flow-open-label">開啟看盤 ↗</span></button>`).join('')+'</div>':'';}
+    if(next!==signature){signature=next;host.innerHTML=holdings.length?`<div class="flow-section-title"><h3>個股當日走勢</h3><span>股價・均價・大小單買賣力</span></div><div class="flow-stock-list"><div class="flow-stock-columns" aria-hidden="true"><span>代號</span><span>名稱</span><span></span></div>`+holdings.map(row=>`<button type="button" class="stock-flow-trigger" data-flow-symbol="${escape(row.symbol)}" aria-haspopup="dialog" aria-controls="stockFlowDialog"><strong class="flow-stock-code">${escape(row.symbol)}</strong><span class="flow-stock-name">${escape(row.name)}</span><span class="flow-open-label">開啟看盤 ↗</span></button>`).join('')+'</div>':'';}
     schedule();
   }
   function open(symbol,opener){
@@ -48,11 +48,11 @@
   }
   function close(updateHistory=true,stopWatching=true){
     if(!active&&!dialog.open)return;
-    const opener=returnFocus,scroll=returnScroll;active='';selected=null;following=true;
+    const opener=returnFocus,scroll=returnScroll,symbol=active;active='';selected=null;following=true;
     if(details.open)details.close();if(dialog.open)dialog.close();
     document.body.classList.remove('flow-view-open');if(stopWatching)bridge.watch(null);
     if(updateHistory&&history.state?.[historyKey]){closingHistory=true;history.back();}
-    requestAnimationFrame(()=>{if(!dialog.open){opener?.isConnected&&opener.focus({preventScroll:true});if(scroll)window.scrollTo({...scroll,behavior:'instant'});}});
+    requestAnimationFrame(()=>{if(!dialog.open){const target=opener?.isConnected?opener:[...host.querySelectorAll('[data-flow-symbol]')].find(row=>row.dataset.flowSymbol===symbol);target?.focus({preventScroll:true});if(scroll)window.scrollTo({...scroll,behavior:'instant'});}});
   }
   host.addEventListener('click',event=>{const button=event.target.closest('[data-flow-symbol]');if(button)open(button.dataset.flowSymbol,button);});
   dialog.addEventListener('cancel',event=>{event.preventDefault();close();});

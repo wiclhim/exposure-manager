@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '9569041d96dc61e5f9d2';
+const APP_VERSION = '3f9c13a92cfc0c9233b5';
 const CACHE = 'exposure-offline-v2';
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.add('/offline.html')).then(() => self.skipWaiting()));
