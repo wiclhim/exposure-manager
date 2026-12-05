@@ -1,18 +1,18 @@
 /* Existing application behavior lives in the legacy layer; this layer owns the
    approved mist white, wine red and muted gold visual system. */
-@import url('/install.css?v=3f9c13a92cfc0c9233b5') layer(legacy);
-@import url('/styles.css?v=3f9c13a92cfc0c9233b5') layer(legacy);
-@import url('/settings.css?v=3f9c13a92cfc0c9233b5') layer(legacy);
-@import url('/rebalance.css?v=3f9c13a92cfc0c9233b5') layer(legacy);
-@import url('/beta-card.css?v=3f9c13a92cfc0c9233b5') layer(legacy);
-@import url('/rebalance-display.css?v=3f9c13a92cfc0c9233b5') layer(legacy);
-@import url('/rebalance-display-final.css?v=3f9c13a92cfc0c9233b5') layer(legacy);
-@import url('/page-colors.css?v=3f9c13a92cfc0c9233b5') layer(legacy);
-@import url('/index-signals.css?v=3f9c13a92cfc0c9233b5') layer(legacy);
-@import url('/overheat.css?v=3f9c13a92cfc0c9233b5') layer(legacy);
-@import url('/margin.css?v=3f9c13a92cfc0c9233b5') layer(legacy);
-@import url('/mobile-layout.css?v=3f9c13a92cfc0c9233b5') layer(legacy);
-@import url('/cnn-sentiment.css?v=3f9c13a92cfc0c9233b5');
+@import url('/install.css?v=37b1a4446b8c36b17ea2') layer(legacy);
+@import url('/styles.css?v=37b1a4446b8c36b17ea2') layer(legacy);
+@import url('/settings.css?v=37b1a4446b8c36b17ea2') layer(legacy);
+@import url('/rebalance.css?v=37b1a4446b8c36b17ea2') layer(legacy);
+@import url('/beta-card.css?v=37b1a4446b8c36b17ea2') layer(legacy);
+@import url('/rebalance-display.css?v=37b1a4446b8c36b17ea2') layer(legacy);
+@import url('/rebalance-display-final.css?v=37b1a4446b8c36b17ea2') layer(legacy);
+@import url('/page-colors.css?v=37b1a4446b8c36b17ea2') layer(legacy);
+@import url('/index-signals.css?v=37b1a4446b8c36b17ea2') layer(legacy);
+@import url('/overheat.css?v=37b1a4446b8c36b17ea2') layer(legacy);
+@import url('/margin.css?v=37b1a4446b8c36b17ea2');
+@import url('/mobile-layout.css?v=37b1a4446b8c36b17ea2') layer(legacy);
+@import url('/cnn-sentiment.css?v=37b1a4446b8c36b17ea2');
 
 :root {
   --paper:#f3f5f6; --white:#fff; --ink:#25313a; --muted:#64717b;
@@ -211,19 +211,6 @@ td { color:#3d4b55; font:400 13px var(--font-ui); padding:16px 12px; border-colo
 .index-kd-context { background:#f4f6f7; color:var(--muted); font:400 12px/1.9 var(--font-ui); border-radius:7px; padding:12px; }
 .margin-panel { grid-column:1/-1; order:7; }
 .index-signals-panel { grid-column:1/-1; order:8; }
-.margin-summary { background:#f5f7f7; border-radius:8px; text-align:left; padding:20px; gap:20px; }
-.margin-summary strong { color:var(--ink); font:500 25px/1.4 var(--font-ui); white-space:normal; }
-.margin-summary span,.margin-summary small { color:var(--muted); font:400 12px/1.8 var(--font-ui); }
-.margin-panel>p,.margin-panel>small,.margin-note,.margin-inspect,.margin-vix small,.margin-panel .margin-toolbar>span { color:var(--muted); font-family:var(--font-ui); line-height:1.9; }
-.margin-panel a { color:var(--accent); }
-.margin-inspect { background:#f4f6f7; border-radius:7px; }
-.margin-inspector { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:8px 12px; background:#f4f6f7; border-radius:7px; padding:12px 14px; margin-top:14px; font:12px var(--font-ui); }
-.margin-inspector label { color:var(--muted); white-space:nowrap; }
-.margin-inspector input { width:100%; min-width:0; margin:0; accent-color:var(--accent); }
-.margin-inspector .margin-inspect { grid-column:1/-1; padding:0; margin:0; min-height:0; line-height:1.9; font-size:12px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-.margin-chart svg { font-family:var(--font-ui); }
-.margin-vix { border-color:var(--line); }
-.margin-vix h3 { color:var(--ink); font-size:15px; }
 .index-range { border:1px solid var(--line); padding:3px; border-radius:6px; gap:3px; width:fit-content; max-width:100%; flex-wrap:wrap; }
 .beta-unified { background:#f5f7f7; border-color:var(--line); border-radius:10px; padding:23px; }
 .beta-unified-heading h3 { color:var(--ink); font-size:17px; }
@@ -477,13 +464,6 @@ input[type=checkbox],input[type=radio] { accent-color:var(--accent); }
   .index-price-summary { padding:14px 12px; gap:15px 10px; }
   .index-price-summary strong { font-size:21px; }
   .index-price-summary span,.index-price-summary small { font-size:11px; }
-  .margin-summary { grid-template-columns:repeat(2,minmax(0,1fr)); padding:16px 12px; gap:18px 12px; }
-  .margin-summary strong { font-size:21px; }
-  .margin-summary span,.margin-summary small { font-size:11px; }
-  .margin-summary strong small { display:inline; margin:0; }
-  .margin-toolbar { gap:8px; margin-bottom:10px; }
-  .margin-panel h2 { font-size:16px; }
-  .margin-chart svg { font-size:14px; }
   .beta-unified { padding:17px 14px; }
   .beta-unified-heading h3 { font-size:16px; }
   .beta-targets strong { font-size:39px; }

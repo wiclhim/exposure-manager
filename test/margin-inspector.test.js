@@ -9,13 +9,13 @@ const source=fs.readFileSync(require.resolve('../margin-ui'),'utf8').replace(/\r
 vm.createContext(context);vm.runInContext(source,context);
 const api=context.review,panel=created.find(el=>el.innerHTML.includes('marginStatus'));
 assert.match(element('marginContent').innerHTML,/id="marginCursor"[^>]+max="59"/);
-api.inspect(0);assert.match(element('marginInspect').textContent,new RegExp(days[90]));assert.equal(element('marginCursor').value,0);assert.equal(element('marginDateGuide').attrs.x1,'90');
+api.inspect(0);assert.match(element('marginInspect').textContent,new RegExp(days[90]));assert.equal(element('marginCursor').value,0);const firstX=Number(element('marginDateGuide').attrs.x1);assert.ok(firstX>0);
 panel.events.input({target:{id:'marginCursor',value:'10'}});
-assert.match(element('marginInspect').textContent,new RegExp(days[100]));assert.match(element('marginInspect').textContent,/融資 未提供/);assert.match(element('marginInspect').textContent,/融資維持率 未提供/);assert.match(element('marginCursor').attrs['aria-valuetext'],/上櫃 未提供/);
-api.inspect(10000);assert.equal(element('marginCursor').value,59);assert.equal(element('marginDateGuide').attrs.x1,'460');
+assert.match(element('marginInspect').textContent,new RegExp(days[100]));assert.match(element('marginInspect').textContent,/餘額 —/);assert.match(element('marginInspect').textContent,/維持率 —/);assert.match(element('marginCursor').attrs['aria-valuetext'],/上櫃 未提供/);assert.match(element('marginSelectedDetails').textContent,/融資維持率 未提供/);
+api.inspect(10000);assert.equal(element('marginCursor').value,59);assert.ok(Number(element('marginDateGuide').attrs.x1)>firstX);
 api.range(120);assert.match(element('marginContent').innerHTML,/id="marginCursor"[^>]+max="119"/);api.inspect(0);assert.match(element('marginInspect').textContent,new RegExp(days[30]));
 api.range(60);assert.equal(element('marginCursor').value,59,'a selection outside the smaller range falls back to the latest date');
 api.range(252);assert.match(element('marginContent').innerHTML,/id="marginCursor"[^>]+max="149"/);api.inspect(50);const selected=element('marginInspect').textContent;api.renderMargin(stored);assert.equal(element('marginInspect').textContent,selected,'updates preserve an inspected date');
 api.renderMargin([]);assert.equal(element('marginContent').textContent,'');api.inspect(1);
-api.renderMargin(stored.slice(-1));api.inspect(-99);assert.equal(element('marginCursor').value,0);assert.equal(element('marginDateGuide').attrs.x1,'90');assert.match(element('marginInspect').textContent,/上市 4,149.00 億元/);
+api.renderMargin(stored.slice(-1));api.inspect(-99);assert.equal(element('marginCursor').value,0);assert.equal(Number(element('marginDateGuide').attrs.x1),firstX);assert.match(element('marginSelectedDetails').textContent,/上市 4,149.00 億元/);
 console.log('PASS: margin slider/guide, date selection, missing fields, range clamps, refresh selection, empty/single-day history and no API calls');
