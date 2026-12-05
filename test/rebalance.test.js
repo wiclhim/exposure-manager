@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
-const source=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8').replace('  init();',`globalThis.testApi={set(s,ui){state=s;Object.assign(rebalanceUi,{beta:null,mode:'normal',precision:1,excluded:new Set(),from:'',to:''},ui)},preview:rebalancePreview,apply:applyRebalancePlan,undo:undoRebalancePlan,get:()=>state};`);
+const source=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8').replace('  init();',`globalThis.testApi={set(s,ui){state=s;Object.assign(rebalanceUi,{beta:null,mode:'normal',precision:1,excluded:new Set(),from:'',to:''},ui)},preview:rebalancePreview,status:rebalanceStatus,apply:applyRebalancePlan,undo:undoRebalancePlan,get:()=>state};`);
 const context={localStorage:{getItem:()=>null,setItem:()=>{}},window:{},document:{},console,MarketQuotes:require('../market-quotes')};vm.createContext(context);vm.runInContext(source,context);const api=context.testApi;
 const holding=(id,beta,quantity,price,category='lever')=>({id,symbol:id,name:id,beta,quantity,manualPrice:price,category});
 const fixture=()=>({holdings:[holding('L1',2,100,100),holding('L2',2,100,100)],cash:20000,cashUsd:0,usdTwd:32,quoteCache:{},settings:{targetBeta:1.5,tolerance:10,allocationMode:'beta',coreTarget:0,target:{lever:75,core:0,cash:25}}});
@@ -20,4 +20,13 @@ p=plan(fixture(),{precision:1000,excluded:new Set(['L1'])});assert.equal(p.opera
 // Existing swap and USD funding behavior remain unchanged.
 state=fixture();state.holdings=[holding('L',2,200,100),holding('C',1,0,50,'core')];state.cash=0;p=plan(state,{mode:'swap',from:'L',to:'C',beta:1.5});assert.deepEqual(Array.from(p.rows,row=>row.delta),[-100,200]);assert.equal(p.beta,1.5);
 state=fixture();state.cash=0;state.cashUsd=100;p=plan(state,{beta:2,excluded:new Set(['L1'])});assert.equal(p.operations,0);assert.equal(p.cash,0);assert.equal(api.get().cashUsd,100);
-console.log('PASS: checked-position redistribution for buys/sells, custom weights, zero holdings, frozen limits, category budgets, cash reserves, rounding, apply/undo and swaps');
+// The status describes current exposure; a projected in-range result cannot hide it.
+const status=beta=>api.status({total:100000,beta},1.6,10);
+assert.equal(status(1.89).kind,'reduce');assert.equal(status(1.89).label,'需降低 Beta');assert.match(status(1.89).detail,/1.89.*1.76/);
+assert.equal(status(1.6).kind,'within');assert.equal(status(1.63).kind,'within');
+assert.equal(status(1.6*(1-10/100)).kind,'within');assert.equal(status(1.6*(1+10/100)).kind,'within');
+assert.equal(status(1.43).kind,'increase');assert.match(status(1.43).detail,/1.43.*1.44/);
+assert.equal(api.status({total:0,beta:0},1.6,10).kind,'empty');assert.equal(api.status({total:100,beta:NaN},1.6,10).kind,'unavailable');
+assert.equal(api.status({total:100,beta:1},NaN,10).kind,'unavailable');assert.equal(api.status({total:100,beta:1},1.6,-1).kind,'unavailable');
+const pending=plan(fixture(),{beta:1.5});assert.equal(api.status(pending.p,1.5,10).kind,'increase');assert.equal(pending.beta,1.5);
+console.log('PASS: rebalance allocation, apply/undo, current-vs-projected status, tolerance boundaries and empty/invalid exposure');

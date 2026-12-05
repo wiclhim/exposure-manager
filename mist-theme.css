@@ -1,18 +1,18 @@
 /* Existing application behavior lives in the legacy layer; this layer owns the
    approved mist white, wine red and muted gold visual system. */
-@import url('/install.css?v=6d3d6461aa0cc36a4efc') layer(legacy);
-@import url('/styles.css?v=6d3d6461aa0cc36a4efc') layer(legacy);
-@import url('/settings.css?v=6d3d6461aa0cc36a4efc') layer(legacy);
-@import url('/rebalance.css?v=6d3d6461aa0cc36a4efc') layer(legacy);
-@import url('/beta-card.css?v=6d3d6461aa0cc36a4efc') layer(legacy);
-@import url('/rebalance-display.css?v=6d3d6461aa0cc36a4efc') layer(legacy);
-@import url('/rebalance-display-final.css?v=6d3d6461aa0cc36a4efc') layer(legacy);
-@import url('/page-colors.css?v=6d3d6461aa0cc36a4efc') layer(legacy);
-@import url('/index-signals.css?v=6d3d6461aa0cc36a4efc') layer(legacy);
-@import url('/overheat.css?v=6d3d6461aa0cc36a4efc') layer(legacy);
-@import url('/margin.css?v=6d3d6461aa0cc36a4efc');
-@import url('/mobile-layout.css?v=6d3d6461aa0cc36a4efc') layer(legacy);
-@import url('/cnn-sentiment.css?v=6d3d6461aa0cc36a4efc');
+@import url('/install.css?v=e87bd6be221e1f240981') layer(legacy);
+@import url('/styles.css?v=e87bd6be221e1f240981') layer(legacy);
+@import url('/settings.css?v=e87bd6be221e1f240981') layer(legacy);
+@import url('/rebalance.css?v=e87bd6be221e1f240981') layer(legacy);
+@import url('/beta-card.css?v=e87bd6be221e1f240981') layer(legacy);
+@import url('/rebalance-display.css?v=e87bd6be221e1f240981') layer(legacy);
+@import url('/rebalance-display-final.css?v=e87bd6be221e1f240981') layer(legacy);
+@import url('/page-colors.css?v=e87bd6be221e1f240981') layer(legacy);
+@import url('/index-signals.css?v=e87bd6be221e1f240981') layer(legacy);
+@import url('/overheat.css?v=e87bd6be221e1f240981') layer(legacy);
+@import url('/margin.css?v=e87bd6be221e1f240981');
+@import url('/mobile-layout.css?v=e87bd6be221e1f240981') layer(legacy);
+@import url('/cnn-sentiment.css?v=e87bd6be221e1f240981');
 
 :root {
   --paper:#f3f5f6; --white:#fff; --ink:#56616a; --muted:#68717a;
@@ -319,33 +319,41 @@ input[type=checkbox],input[type=radio] { accent-color:var(--accent); }
 #page-settings .familiar-advanced .settings-grid { grid-template-columns:minmax(0,1fr); }
 #familiarRebalance { max-width:1180px; color:var(--ink); }
 #familiarRebalance .rb-controls,#familiarRebalance .rb-apply { background:#fff; border-color:var(--line); border-radius:14px; padding:24px; box-shadow:none; }
-#familiarRebalance h2 { color:var(--heading-color); font-size:17px; font-weight:600; }
-#familiarRebalance h3 { color:var(--heading-color); font-size:15px; font-weight:600; }
+#familiarRebalance h2 { color:var(--metric-color); font-size:17px; font-weight:600; }
+#familiarRebalance h3 { color:var(--ink); font-size:15px; font-weight:600; }
 #familiarRebalance .rb-controls>.helper-text { font-size:12px; color:var(--muted); }
-#familiarRebalance .rb-status { background:var(--accent-soft); color:var(--accent); border-radius:7px; font-size:11px; }
+#familiarRebalance .rb-reference-heading { flex-wrap:wrap; gap:12px; }
+#familiarRebalance .rb-status { --rb-status-ink:#56616a; --rb-status-soft:#f3f5f6; display:grid; gap:3px; margin:0; min-width:146px; max-width:100%; padding:10px 12px; border-left:3px solid var(--rb-status-ink); background:var(--rb-status-soft); color:var(--rb-status-ink); border-radius:7px; font-size:11px; text-align:left; }
+#familiarRebalance .rb-status[data-rb-status=reduce] { --rb-status-ink:#8d303d; --rb-status-soft:#f8e9ed; }
+#familiarRebalance .rb-status[data-rb-status=within] { --rb-status-ink:#286d59; --rb-status-soft:#eaf3ee; }
+#familiarRebalance .rb-status[data-rb-status=increase] { --rb-status-ink:#84622d; --rb-status-soft:#fbf4e1; }
+#familiarRebalance .rb-status-main { display:flex; align-items:center; gap:7px; }
+#familiarRebalance .rb-status-symbol { font-size:17px; font-weight:500; }
 #familiarRebalance .rb-status strong { color:inherit; font:500 16px var(--font-ui); }
+#familiarRebalance .rb-status small { font:400 11px/1.6 var(--font-ui); overflow-wrap:anywhere; }
+@media(max-width:640px){#familiarRebalance .rb-reference-heading h2{flex:1 1 100%}#familiarRebalance .rb-status{flex:1 1 100%;min-width:0;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center}#familiarRebalance .rb-status small{grid-column:1/-1}}
 #familiarRebalance .rb-reference-parameters,#familiarRebalance .rb-reference-precision { border:1px solid var(--line); background:#f5f7f8; border-radius:8px; }
 #familiarRebalance .familiar-step { border-color:var(--line); }
 #familiarRebalance .familiar-step label { color:var(--muted); font-size:13px; }
 #familiarRebalance .familiar-step input,#familiarRebalance .familiar-step button { border-color:#cfd8dd; border-radius:6px; font-family:var(--font-ui); color:var(--ink); }
 #familiarRebalance .familiar-step [data-rbreset] { font-size:11px; color:var(--muted); }
 #familiarRebalance .familiar-switch button { background:#fff; border-color:var(--line); color:var(--muted); border-radius:6px; font-size:13px; }
-#familiarRebalance .familiar-switch button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent); border-color:#d8b5bb; }
+#familiarRebalance .familiar-switch button[aria-pressed=true] { background:#f7f1e3; color:var(--metric-color); border-color:#d9c9a6; }
 #familiarRebalance .rb-reference-section { border-color:var(--line); border-radius:9px; padding:20px; }
 #familiarRebalance .rb-beta-flow { border-color:var(--line); border-radius:8px; }
-#familiarRebalance .rb-beta-flow>div:nth-of-type(2) { background:#f6f0f1; border-color:#eadfe2; }
+#familiarRebalance .rb-beta-flow>div:nth-of-type(2) { background:#fbf7ed; border-color:#e8dec8; }
 #familiarRebalance .rb-beta-flow strong { color:var(--metric-color); font:500 27px/1.4 var(--font-ui); }
 #familiarRebalance .rb-beta-flow span,#familiarRebalance .rb-tolerance,#familiarRebalance .rb-funds span { color:var(--muted); font-family:var(--font-ui); font-size:12px; }
 #familiarRebalance .rb-funds strong { font:500 15px var(--font-ui); }
 #familiarRebalance .cash-reasons label { color:var(--muted); border-color:var(--line); border-radius:6px; }
-#familiarRebalance .cash-reasons label:has(input:checked) { background:var(--accent-soft); color:var(--accent); border-color:#d8b5bb; }
+#familiarRebalance .cash-reasons label:has(input:checked) { background:#f7f1e3; color:var(--metric-color); border-color:#d9c9a6; }
 #familiarRebalance .rb-group { background:#faf7f8; border-color:#deccd1; border-radius:12px; padding:18px; }
 #familiarRebalance .rb-category-core { background:#f4f8f6; border-color:#cfdfd7; }
 #familiarRebalance .rb-category-cash { background:#faf8f0; border-color:#e3dac6; }
 #familiarRebalance .rb-stock { background:#fff; border-radius:8px; padding:18px; }
-#familiarRebalance .rb-group-heading h2 { color:var(--heading-color); font-size:15px; }
+#familiarRebalance .rb-group-heading h2 { color:var(--metric-color); font-size:15px; }
 #familiarRebalance .rb-group-heading .helper-text,#familiarRebalance .rb-group-ratios,#familiarRebalance .rb-stock-info small { color:var(--muted); font-size:12px; }
-#familiarRebalance .rb-stock-info strong { color:var(--heading-color); font:600 16px var(--font-ui); }
+#familiarRebalance .rb-stock-info strong { color:var(--metric-color); font:600 16px var(--font-ui); }
 #familiarRebalance .rb-stock-head input { accent-color:var(--accent); }
 #familiarRebalance .rb-stock-head>b { color:var(--ink); font-size:13px; }
 #familiarRebalance .rb-leverage-badge { background:#f3eaed; color:#9a586b; border-radius:3px; }
