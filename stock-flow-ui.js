@@ -67,10 +67,10 @@
     if(index<0)index=rows.length-1;
     selected=rows[index][0];
     const range=inspector.querySelector('input');range.max=rows.length-1;range.value=index;range.setAttribute('aria-valuetext',time(selected));
-    const row=rows[index],cumulative=rows.slice(0,index+1).reduce((sum,r)=>[sum[0]+r[3]-r[4],sum[1]+r[5]-r[6]],[0,0]);
-    inspector.querySelector('.flow-reading').innerHTML=`<strong>${escape(data.date)} ${time(selected)}</strong><span>股價 NT$${num(row[1])} · 該分鐘成交 ${num(row[2])} 張</span><span>該分鐘：大戶 <b class="${color(row[3]-row[4])}">${signed(row[3]-row[4])}</b>／散戶 <b class="${color(row[5]-row[6])}">${signed(row[5]-row[6])}</b> 張</span><span>截至此時累計：大戶 <b class="${color(cumulative[0])}">${signed(cumulative[0])}</b>／散戶 <b class="${color(cumulative[1])}">${signed(cumulative[1])}</b> 張</span><span>該分鐘中單 ${num(row[8]+row[9])} 張 · 排除 ${num(row[10])} 張</span>`;
+    const row=rows[index],averages=StockFlowData.averages(data),cumulative=rows.slice(0,index+1).reduce((sum,r)=>[sum[0]+r[3]-r[4],sum[1]+r[5]-r[6]],[0,0]);
+    inspector.querySelector('.flow-reading').innerHTML=`<strong>${escape(data.date)} ${time(selected)}</strong><span>股價 NT$${num(row[1])} · <span class="flow-average-reading">${averages.length?`${data.complete?'當日':'已接收'}均價 NT$${num(averages[index])}`:'均價資料待同步'}</span></span><span>該分鐘成交 ${num(row[2])} 張</span><span>該分鐘：大戶 <b class="${color(row[3]-row[4])}">${signed(row[3]-row[4])}</b>／散戶 <b class="${color(row[5]-row[6])}">${signed(row[5]-row[6])}</b> 張</span><span>截至此時累計：大戶 <b class="${color(cumulative[0])}">${signed(cumulative[0])}</b>／散戶 <b class="${color(cumulative[1])}">${signed(cumulative[1])}</b> 張</span><span>該分鐘中單 ${num(row[8]+row[9])} 張 · 排除 ${num(row[10])} 張</span>`;
     const width=Math.max(260,Math.min(1100,body.clientWidth||600));
-    charts.innerHTML=priceChart(rows,width,selected)+flowChart(rows,width,selected,3,'大戶每分鐘買賣超')+cumulativeChart(rows,width,selected);
+    charts.innerHTML=priceChart(rows,width,selected,averages,data.complete)+flowChart(rows,width,selected,3,'大戶每分鐘買賣超')+cumulativeChart(rows,width,selected);
     charts.querySelectorAll('svg').forEach(svg=>{
       svg.addEventListener('click',event=>{
         const rect=svg.getBoundingClientRect(),minute=540+Math.max(0,Math.min(1,((event.clientX-rect.left)/rect.width*width-52)/(width-66)))*270;
@@ -83,17 +83,22 @@
     return [540,600,660,720,780,810].filter((m,i)=>width>420||[0,2,5].includes(i)).map(m=>`<text x="${coord(width,m)}" y="${bottom+19}" text-anchor="${m===810?'end':'middle'}">${time(m)}</text>`).join('');
   }
   function guide(width,minute,top,bottom){return `<line class="flow-guide" x1="${coord(width,minute)}" x2="${coord(width,minute)}" y1="${top}" y2="${bottom}"/>`;}
-  function priceChart(rows,width,minute){
-    const prices=rows.map(row=>row[1]),low=Math.min(...prices),high=Math.max(...prices),pad=Math.max((high-low)*.12,high*.002),bottom=156;
+  function priceChart(rows,width,minute,averages,complete){
+    const prices=rows.map(row=>row[1]).concat(averages),low=Math.min(...prices),high=Math.max(...prices),pad=Math.max((high-low)*.12,high*.002);
     const y=p=>16+(high+pad-p)/(high-low+pad*2)*140;
     const maxVol=Math.max(...rows.map(r=>r[2]),1),barWidth=Math.max(.7,(width-66)/271*.8);
     let content=[low,(low+high)/2,high].filter((n,i,a)=>a.indexOf(n)===i).map(p=>`<line class="flow-grid" x1="52" x2="${width-14}" y1="${y(p)}" y2="${y(p)}"/><text x="45" y="${y(p)+4}" text-anchor="end">${num(p)}</text>`).join('');
     content+=`<polyline class="flow-price-line" points="${rows.map(r=>`${coord(width,r[0])},${y(r[1])}`).join(' ')}"/>`;
+    if(averages.length){
+      content+=`<polyline class="flow-average-line" points="${rows.map((r,i)=>`${coord(width,r[0])},${y(averages[i])}`).join(' ')}"/>`;
+      const index=rows.findIndex(row=>row[0]===minute);
+      content+=`<circle cx="${coord(width,minute)}" cy="${y(averages[index])}" r="3" class="flow-average-dot"/>`;
+    }
     const selectedRow=rows.find(row=>row[0]===minute);
     content+=`<circle cx="${coord(width,minute)}" cy="${y(selectedRow[1])}" r="4" class="flow-price-dot"/>`;
     content+=rows.map(r=>`<rect class="flow-volume" x="${coord(width,r[0])-barWidth/2}" y="${214-r[2]/maxVol*38}" width="${barWidth}" height="${r[2]/maxVol*38}"/>`).join('');
     content+=`<text x="45" y="189" text-anchor="end">量</text>`+guide(width,minute,12,214)+axes(width,214);
-    return `<div class="flow-plot"><h4>股價與成交量</h4><svg viewBox="0 0 ${width} 240" role="img" aria-label="${escape(active)} ${escape(bridge.read(active).date)} 盤中股價與每分鐘成交量">${content}</svg></div>`;
+    return `<div class="flow-plot"><h4>股價、均價與成交量</h4><div class="flow-price-legend"><span class="flow-price-key">股價</span><span class="flow-average-key">${averages.length?(complete?'當日均價':'已接收均價'):'均價待同步'}</span></div><svg viewBox="0 0 ${width} 240" role="img" aria-label="${escape(active)} ${escape(bridge.read(active).date)} 盤中股價、成交量加權均價與每分鐘成交量">${content}</svg><p class="flow-average-note">均價＝截至該分鐘的累計成交金額 ÷ 累計股數；含集合競價。${!averages.length?'舊備份未含成交金額，連線同步後顯示。':!complete?'成交尚未補齊，目前僅計已接收資料。':''}</p></div>`;
   }
   function flowChart(rows,width,minute,column,title){
     const values=rows.map(r=>r[column]-r[column+1]),max=Math.max(1,...values.map(Math.abs)),zero=58,scale=42/max,bw=Math.max(.7,(width-66)/271*.8);

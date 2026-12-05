@@ -273,12 +273,16 @@ class StockFlowStore:
                     result["status"] = "opening_pending"
         if cache is None:
             minutes = {}
+            turnover = {}
             for record in records:
                 ts, price, volume, side, amount = record[:5]
                 minute = ((ts // 60_000_000) + 480) % 1440
                 bar = minutes.setdefault(minute, [minute, price, 0, 0, 0, 0, 0, 0] + ([0, 0, 0] if mode == "xq" else []))
                 bar[1], bar[2] = price, bar[2] + volume
                 if mode == "xq":
+                    # All regular trades, including auctions, contribute to VWAP.
+                    # Integer NT$ cents avoid rounding each minute's average.
+                    turnover[minute] = turnover.get(minute, 0) + round(amount * 100)
                     # Keep auction prices/volume on the price plot but exclude
                     # them from investor flow. Known intraday resumptions are
                     # marked after simulated matching callbacks.
@@ -288,7 +292,7 @@ class StockFlowStore:
                 else:
                     column = 7 if side == 0 else (3 if amount >= threshold else 5) + (side == 2)
                 bar[column] += volume
-            cache = sorted(minutes.values(), key=lambda bar: bar[0])
+            cache = (sorted(minutes.values(), key=lambda bar: bar[0]), turnover)
             with self.lock:
                 item = self.days.get(code)
                 if item and item["date"] == result["date"] and item["revision"] == revision:
@@ -297,7 +301,9 @@ class StockFlowStore:
                     # an unbounded set of reclassified copies in RAM.
                     if len(item["memo"]) > 4:
                         del item["memo"][next(iter(item["memo"]))]
-        result["bars"] = cache
+        result["bars"] = cache[0]
+        if mode == "xq":
+            result["turnover"] = cache[1]
         return result
 
     def save(self):
@@ -322,7 +328,11 @@ def delta(current, previous):
     if not previous or any(current[key] != previous[key] for key in keys) or current.get("openingPrice") != previous.get("openingPrice"):
         return current
     old = {bar[0]: bar for bar in previous["bars"]}
-    changed = [bar for bar in current["bars"] if old.get(bar[0]) != bar]
+    changed = [bar for bar in current["bars"] if old.get(bar[0]) != bar or
+               current.get("turnover", {}).get(bar[0]) != previous.get("turnover", {}).get(bar[0])]
     if not changed and all(current.get(key) == previous.get(key) for key in ("revision", "complete", "status", "periodic", "dispositionKnown")):
         return None
-    return {**current, "replace": False, "bars": changed}
+    result = {**current, "replace": False, "bars": changed}
+    if "turnover" in current:
+        result["turnover"] = {bar[0]: current["turnover"][bar[0]] for bar in changed}
+    return result

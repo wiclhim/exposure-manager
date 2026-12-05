@@ -34,9 +34,21 @@
     }
     const quoteTime=value.quoteTime;
     if(quoteTime!=null&&(!Number.isFinite(quoteTime)||quoteTime<day||quoteTime>=day+86400000||quoteTime>now+300000))return null;
+    let turnover;
+    if(value.version===2&&value.turnover!==undefined){
+      if(!value.turnover||typeof value.turnover!=='object'||Array.isArray(value.turnover))return null;
+      turnover={};
+      for(const [minute,amount]of Object.entries(value.turnover)){
+        if(!/^\d{3}$/.test(minute)||!seen.has(Number(minute))||!Number.isSafeInteger(amount)||amount<0)return null;
+        const volume=bars.find(row=>row[0]===Number(minute))[2];
+        if((volume>0)!==(amount>0))return null;
+        turnover[minute]=amount;
+      }
+    }
     return {version:value.version,symbol:value.symbol,date:value.date,threshold:value.threshold,epoch:value.epoch,
       generation:value.generation,revision:value.revision,complete:value.complete===true,status:value.status,
       quoteTime:quoteTime??null,replace:value.replace!==false,bars:bars.sort((a,b)=>a[0]-b[0]),
+      ...(turnover?{turnover}:{}),
       ...(value.version===2?{mode:'xq',openingPrice:value.openingPrice,limits:value.limits?{medium:value.limits.medium,large:value.limits.large,extra:value.limits.extra}:null,periodic:value.periodic===true,dispositionKnown:value.dispositionKnown===true}:{})};
   }
   function merge(previous,incoming,now=Date.now()){
@@ -48,12 +60,26 @@
     if(same&&next.revision<old.revision)return old;
     if(!next.replace&&!same)return old;
     if(next.replace){
-      if(!next.bars.length&&old.bars.length&&next.date===old.date&&ruleKey(next)===ruleKey(old)&&next.status!=='ready')return {...next,bars:old.bars,quoteTime:old.quoteTime,complete:false};
+      if(!next.bars.length&&old.bars.length&&next.date===old.date&&ruleKey(next)===ruleKey(old)&&next.status!=='ready')return {...next,bars:old.bars,...(old.turnover?{turnover:old.turnover}:{}),quoteTime:old.quoteTime,complete:false};
       return next;
     }
     const bars=new Map(old.bars.map(row=>[row[0],row]));
+    const turnover={...old.turnover};
+    next.bars.forEach(row=>{if(next.turnover?.[row[0]]!==undefined)turnover[row[0]]=next.turnover[row[0]];else delete turnover[row[0]];});
     next.bars.forEach(row=>bars.set(row[0],row));
-    return {...next,replace:true,bars:[...bars.values()].sort((a,b)=>a[0]-b[0])};
+    return {...next,...(Object.keys(turnover).length?{turnover}:{}),replace:true,bars:[...bars.values()].sort((a,b)=>a[0]-b[0])};
+  }
+  function averages(value){
+    const rows=value?.bars;
+    if(!rows?.length||!value.turnover||rows.some(row=>!Object.hasOwn(value.turnover,row[0])))return [];
+    let amount=0,volume=0;
+    const output=[];
+    for(const row of rows){
+      amount+=value.turnover[row[0]];volume+=row[2];
+      if(!Number.isSafeInteger(amount)||!Number.isSafeInteger(volume)||volume<=0)return [];
+      output.push(amount/100/1000/volume);
+    }
+    return output;
   }
   function history(...sources){
     const output={};
@@ -72,5 +98,5 @@
     if(source&&typeof source==='object')for(const [code,value]of Object.entries(source).slice(0,100))if(symbol(code)&&threshold(value))output[code]=value;
     return output;
   }
-  return {symbol,threshold,normalize,merge,history,thresholds,mode,matches};
+  return {symbol,threshold,normalize,merge,history,thresholds,mode,matches,averages};
 });

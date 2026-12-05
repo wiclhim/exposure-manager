@@ -116,3 +116,22 @@ with TemporaryDirectory() as directory:
     assert restored.snapshot('00631L',mode='xq')['openingPrice']==25
     assert restored.snapshot('00631L',mode='xq')['bars'][-1][10]==16
 print('PASS: all XQ tiers, exact amount boundaries, separate medium orders, auction/batch exclusion, opening-price stability and old raw-cache compatibility')
+
+# Within-minute price changes must use every trade, never minute close * volume.
+vwap=StockFlowStore();vwap.ensure('00631L',DAY,stamp)
+vwap.apply_history('00631L',DAY,dict(ts=[ns(0),ns(1),ns(60),ns(270*60)],
+                                  close=[10,20,30,40],volume=[1,9,10,5],tick_type=[1,2,0,2]))
+prices=vwap.snapshot('00631L',mode='xq')
+assert prices['turnover']=={540:19_000_000,541:30_000_000,810:20_000_000}
+assert prices['turnover'][540]/100/1000/prices['bars'][0][2]==19
+assert sum(prices['turnover'].values())/100/1000/sum(row[2] for row in prices['bars'])==27.6
+assert prices['bars'][0][10]==1 and prices['bars'][-1][10]==5, 'opening and closing auctions still count toward VWAP'
+assert vwap.snapshot('00631L',mode='xq')['turnover']==prices['turnover'], 'memoized snapshot retains amounts'
+changed=delta({**prices,'revision':prices['revision']+1,'turnover':{**prices['turnover'],541:31_000_000}},prices)
+assert [row[0] for row in changed['bars']]==[541] and changed['turnover']=={541:31_000_000}
+assert 'turnover' not in vwap.snapshot('00631L'), 'legacy amount clients retain their existing payload'
+with TemporaryDirectory() as directory:
+    vwap.directory=Path(directory);vwap.save()
+    restored=StockFlowStore(directory);assert not restored.ensure('00631L',DAY,stamp+timedelta(days=1))
+    assert restored.snapshot('00631L',mode='xq')['turnover']==prices['turnover'], 'raw cache reconstructs VWAP with no history request'
+print('PASS: exact per-trade VWAP amounts, auctions, memoized/delta amounts and no-query raw-cache reconstruction')

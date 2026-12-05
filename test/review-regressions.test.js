@@ -79,11 +79,12 @@ check('delayed quotes never display a green status dot',()=>{
   await api.restore({text:async()=>JSON.stringify(flowExport)});
   assert.equal(api.get().stockFlowThresholds['00631L'],1e6);
   console.log('PASS: stock-flow minute data/threshold backup, legacy import retention and restore');
-  api.get().stockFlowHistory={'00631L':{...flow,version:2,mode:'xq',threshold:null,openingPrice:100,limits:{medium:600000,large:1200000,extra:2000000},periodic:false,dispositionKnown:true,bars:[[600,100,10,0,0,0,0,0,10,0,0]]}};
+  api.get().stockFlowHistory={'00631L':{...flow,version:2,mode:'xq',threshold:null,openingPrice:100,limits:{medium:600000,large:1200000,extra:2000000},periodic:false,dispositionKnown:true,bars:[[600,100,10,0,0,0,0,0,10,0,0]],turnover:{600:100000000}}};
   api.backup();const xqExport=JSON.parse(await context.download.text());
   assert.equal(xqExport.stockFlowHistory['00631L'].limits.large,1200000);
   await api.restore({text:async()=>JSON.stringify(xqExport)});
   assert.equal(api.get().stockFlowHistory['00631L'].bars[0][8],10,'XQ middle orders survive full backup/restore');
+  assert.equal(api.get().stockFlowHistory['00631L'].turnover[600],100000000,'VWAP trade amounts survive full backup/restore');
   console.log('PASS: XQ opening-price/tiers and separate middle-order backup/restore');
   for(const failure of failures)console.error('FAIL: '+failure.name+' — '+failure.message);
   assert.equal(failures.length,0,'review findings must remain fixed');
