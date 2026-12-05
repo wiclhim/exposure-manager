@@ -6,7 +6,7 @@
 .cnn-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:25px;padding:18px 20px;background:#f5f7f7;border-radius:8px}
 .cnn-summary section{min-width:0}
 .cnn-summary section+section{border-left:1px solid var(--line);padding-left:25px}
-.cnn-summary h3{font-size:12px!important;font-weight:500!important;color:var(--muted);margin:0 0 6px}
+.cnn-summary h3{font-size:12px!important;font-weight:500!important;color:var(--heading-color,#8d303d);margin:0 0 6px}
 .cnn-reading{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;margin:0 0 7px}
 .cnn-reading strong{font:500 clamp(30px,3vw,38px)/1.25 var(--font-ui);font-variant-numeric:tabular-nums;letter-spacing:-1px;color:var(--accent)}
 .cnn-summary section+section .cnn-reading strong{color:var(--gold)}
