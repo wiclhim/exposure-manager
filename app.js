@@ -1553,6 +1553,7 @@
   window.exposureStockFlow={
     holdings:()=>state.holdings.filter(h=>StockFlowData.symbol(h.symbol)).map(h=>({symbol:h.symbol,name:h.name||h.symbol})),
     read:symbol=>state.stockFlowHistory?.[symbol]||null,
+    quote:symbol=>MarketQuotes.latestQuote([state.quoteCache?.[symbol],liveMarketQuotes.get(symbol)])||null,
     connected:()=>shioajiEnabled&&marketStream?.readyState===1,
     watch(symbol){
       if(!symbol){activeStockFlow=null;if(shioajiEnabled)connectMarketStream();return;}

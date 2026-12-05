@@ -1,18 +1,18 @@
 /* Existing application behavior lives in the legacy layer; this layer owns the
    approved mist white, wine red and muted gold visual system. */
-@import url('/install.css?v=ddc870ddcc851dba340c') layer(legacy);
-@import url('/styles.css?v=ddc870ddcc851dba340c') layer(legacy);
-@import url('/settings.css?v=ddc870ddcc851dba340c') layer(legacy);
-@import url('/rebalance.css?v=ddc870ddcc851dba340c') layer(legacy);
-@import url('/beta-card.css?v=ddc870ddcc851dba340c') layer(legacy);
-@import url('/rebalance-display.css?v=ddc870ddcc851dba340c') layer(legacy);
-@import url('/rebalance-display-final.css?v=ddc870ddcc851dba340c') layer(legacy);
-@import url('/page-colors.css?v=ddc870ddcc851dba340c') layer(legacy);
-@import url('/index-signals.css?v=ddc870ddcc851dba340c') layer(legacy);
-@import url('/overheat.css?v=ddc870ddcc851dba340c') layer(legacy);
-@import url('/margin.css?v=ddc870ddcc851dba340c') layer(legacy);
-@import url('/mobile-layout.css?v=ddc870ddcc851dba340c') layer(legacy);
-@import url('/cnn-sentiment.css?v=ddc870ddcc851dba340c');
+@import url('/install.css?v=9569041d96dc61e5f9d2') layer(legacy);
+@import url('/styles.css?v=9569041d96dc61e5f9d2') layer(legacy);
+@import url('/settings.css?v=9569041d96dc61e5f9d2') layer(legacy);
+@import url('/rebalance.css?v=9569041d96dc61e5f9d2') layer(legacy);
+@import url('/beta-card.css?v=9569041d96dc61e5f9d2') layer(legacy);
+@import url('/rebalance-display.css?v=9569041d96dc61e5f9d2') layer(legacy);
+@import url('/rebalance-display-final.css?v=9569041d96dc61e5f9d2') layer(legacy);
+@import url('/page-colors.css?v=9569041d96dc61e5f9d2') layer(legacy);
+@import url('/index-signals.css?v=9569041d96dc61e5f9d2') layer(legacy);
+@import url('/overheat.css?v=9569041d96dc61e5f9d2') layer(legacy);
+@import url('/margin.css?v=9569041d96dc61e5f9d2') layer(legacy);
+@import url('/mobile-layout.css?v=9569041d96dc61e5f9d2') layer(legacy);
+@import url('/cnn-sentiment.css?v=9569041d96dc61e5f9d2');
 
 :root {
   --paper:#f3f5f6; --white:#fff; --ink:#25313a; --muted:#64717b;

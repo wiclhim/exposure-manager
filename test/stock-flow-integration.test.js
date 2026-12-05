@@ -11,6 +11,9 @@ const source=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8').replace(' 
 context.makeSource=url=>{urls.push(url);return {readyState:1,close(){this.readyState=2}}};
 vm.createContext(context);vm.runInContext(source,context);
 const bridge=context.window.exposureStockFlow;
+assert.equal(bridge.quote('00631L'),null,'the one-screen quote header has no invented fallback price');
+context.flowApi.get().quoteCache['00631L']={symbol:'00631L',price:25,previousClose:24,date:'2026-12-04',quoteTime:Date.parse('2026-12-04T09:00:00+08:00')};
+assert.equal(bridge.quote('00631L').previousClose,24,'the chart reuses the stored, dated quote reference without a new request');
 bridge.watch('00631L');
 assert.equal(new URL(urls.at(-1)).searchParams.get('flow'),'00631L');assert.equal(new URL(urls.at(-1)).searchParams.get('mode'),'xq');assert.equal(new URL(urls.at(-1)).searchParams.has('threshold'),false);
 const base={version:2,mode:'xq',openingPrice:25,limits:{medium:250000,large:400000,extra:800000},periodic:false,dispositionKnown:true,symbol:'00631L',date:'2026-12-04',threshold:null,epoch:'a'.repeat(32),generation:1,revision:1,complete:true,status:'ready',replace:true,quoteTime:Date.parse('2026-12-04T09:00:00+08:00'),bars:[[540,25,16,16,0,0,0,0,0,0,0]]};
