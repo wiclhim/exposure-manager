@@ -38,6 +38,7 @@
   let toastTimer = null;
   let currentPage = 'overview';
   let marketRangeMonths = 1;
+  let marketResizeFrame = null;
 
   const $ = id => document.getElementById(id);
   const clone = value => JSON.parse(JSON.stringify(value));
@@ -214,6 +215,7 @@
     if (page === 'rebalance') renderRebalance();
     if (page === 'history') renderHistory();
     if (page === 'settings') renderSettings();
+    if (page === 'overview') setMarketRange(marketRangeMonths);
     window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth' });
   }
   function openModal(id) { $(id).classList.add('open'); $(id).setAttribute('aria-hidden', 'false'); }
@@ -303,13 +305,13 @@
     const q = marketQuote(symbol);
     const h = state.marketHistory && state.marketHistory.symbol === symbol ? state.marketHistory : null;
     const price = Number(q?.price || 0), high = Number(h?.highClose || 0);
+    $('benchmarkMarketTitle').textContent = symbol;
     renderMarketChart(h, q);
     if (price && high) {
       const distance = (price / high - 1) * 100;
       $('marketDistance').textContent = `${distance.toFixed(2)}%`;
-      $('marketDistance').style.color = distance <= -20 ? '#c55e5e' : distance <= -10 ? '#c28a39' : '#14966d';
-      $('marketZone').textContent = distance <= -20 ? '股災觀察區間（低於高點 20% 以上）' : distance <= -10 ? '觀察區間（低於高點 10～20%）' : '正常區間（低於高點 10% 以內）';
-      $('marketBarFill').style.width = `${Math.max(0, Math.min(100, price / high * 100))}%`;
+      $('marketDistance').style.color = distance <= -20 ? '#9e3b43' : distance <= -10 ? '#9b7b48' : '#286d59';
+      $('marketZone').textContent = distance <= -20 ? '股災觀察區間' : distance <= -10 ? '觀察區間' : '正常區間';
       $('marketPrice').textContent = money2(price); $('marketHigh').textContent = money2(high); $('marketHighDate').textContent = `高點日期 ${h.highDate || '—'}`;
       $('marketQuoteTime').textContent = q ? fmtTime(q.quoteTime || q.lastUpdated) : '尚無報價';
       $('marketSourceText').textContent = `報價：${q?.source || '既有報價'} · 還原日 K 備份 ${h.to || ''}`;
@@ -319,6 +321,12 @@
       $('marketHighDate').textContent = h ? `高點日期 ${h.highDate}` : '—'; $('marketQuoteTime').textContent = q ? fmtTime(q.quoteTime || q.lastUpdated) : '尚無報價';
       $('marketSourceText').textContent = '報價：' + (q?.source || '永豐 Shioaji（等待報價）');
     }
+  }
+  function setMarketRange(months) {
+    if (![1,3,6,12].includes(months)) return;
+    marketRangeMonths = months;
+    renderMarketCard();
+    window.dispatchEvent(new CustomEvent('exposure-market-range',{detail:months}));
   }
   function renderMarketChart(history, quote) {
     document.querySelectorAll('#marketRanges button').forEach(button => {
@@ -342,25 +350,10 @@
       return;
     }
     const end = all[all.length-1].date;
-    const cutoff = new Date(`${end}T00:00:00Z`);
-    cutoff.setUTCMonth(cutoff.getUTCMonth() - marketRangeMonths);
-    const rows = all.filter(row => row.date >= cutoff.toISOString().slice(0,10));
+    const from = MarketLevelChart.startDate(end,marketRangeMonths);
+    const rows = all.filter(row => row.date >= from);
     const high = Math.max(Number(history.highClose) || 0, ...all.map(row => row.close));
-    const floor = Math.min(.7, ...rows.map(row => row.close/high)) - .015;
-    const ceiling = Math.max(1, ...rows.map(row => row.close/high)) + .025;
-    const left=78, right=822, top=22, bottom=320;
-    const y = ratio => top + (ceiling-ratio)/(ceiling-floor)*(bottom-top);
-    const x = i => left + i/Math.max(1,rows.length-1)*(right-left);
-    const bands = [[1,.9,'#dce8df','正常'],[.9,.8,'#eee2c5','觀察'],[.8,floor,'#ecd2d2','股災']];
-    let svg = bands.map(([upper,lower,color,label]) => `<rect x="12" y="${y(upper)}" width="876" height="${y(lower)-y(upper)}" fill="${color}"/><text x="23" y="${y(upper)+39}" fill="#637369">${label}</text>`).join('');
-    [1,.9,.8].forEach(ratio => { svg += `<line x1="${left}" x2="${right}" y1="${y(ratio)}" y2="${y(ratio)}" stroke="#8994a0" stroke-dasharray="6 6"/><text x="23" y="${y(ratio)+17}">${Math.round((ratio-1)*100)}%</text><text x="878" y="${y(ratio)+17}" text-anchor="end">${(high*ratio).toFixed(2)}</text>`; });
-    const points = rows.map((row,i) => `${x(i)},${y(row.close/high)}`).join(' ');
-    svg += `<polyline points="${points}" fill="none" stroke="#334155" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>`;
-    rows.forEach((row,i) => { svg += `<circle cx="${x(i)}" cy="${y(row.close/high)}" r="8" fill="transparent"><title>${row.date} · ${row.close.toFixed(2)} 元 · 距高點 ${((row.close/high-1)*100).toFixed(2)}%</title></circle>`; });
-    const last = rows[rows.length-1];
-    svg += `<circle cx="${x(rows.length-1)}" cy="${y(last.close/high)}" r="5" fill="#70877b" stroke="white" stroke-width="2"/>`;
-    [...new Set([0,Math.round((rows.length-1)/3),Math.round((rows.length-1)*2/3),rows.length-1])].forEach(i => { svg += `<text x="${x(i)}" y="345" text-anchor="middle">${rows[i].date.slice(5).replace('-','/')}</text>`; });
-    $('marketChart').innerHTML = `<svg viewBox="0 0 900 360" role="img" aria-label="${escapeHtml(history.symbol)} 最近 ${marketRangeMonths} 個月走勢，依 52 週高點劃分回檔區間"><title>${escapeHtml(history.symbol)} 股價走勢與回檔區間</title>${svg}</svg>`;
+    $('marketChart').innerHTML = MarketLevelChart.render({rows,high,months:marketRangeMonths,label:history.symbol,unit:'元',width:$('marketChart').clientWidth});
     $('marketChartDates').textContent = `${rows[0].date} — ${end}`;
   }
   function renderHoldings() {
@@ -1077,8 +1070,11 @@
     $('marketRanges').addEventListener('click', event => {
       const button = event.target.closest('button[data-range]');
       if (!button) return;
-      marketRangeMonths = Number(button.dataset.range);
-      renderMarketCard();
+      setMarketRange(Number(button.dataset.range));
+    });
+    window.addEventListener('resize',()=>{
+      if(marketResizeFrame!==null)return;
+      marketResizeFrame=requestAnimationFrame(()=>{marketResizeFrame=null;setMarketRange(marketRangeMonths);});
     });
     $('checkApiBtn').addEventListener('click',()=>refreshQuotes(true));
     $('pairNgrokBtn').addEventListener('click', pairNgrokQuotes);
