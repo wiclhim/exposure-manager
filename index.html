@@ -2,26 +2,26 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8" />
-  <meta name="app-version" content="2527e8589869f638feb5" />
+  <meta name="app-version" content="7cba58fa92ce94c21451" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#f3f5f6" />
+  <meta name="theme-color" content="#F5F4F0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-title" content="exposure-manager" />
+  <meta name="apple-mobile-web-app-title" content="曝險管理" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-v3-32.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/app-v3-192.png" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon-v3.png" />
-  <title>exposure-manager｜曝險管理</title>
+  <title>曝險管理｜個人資產與風險記帳本</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/mist-theme.css?v=2527e8589869f638feb5" />
-  <link rel="stylesheet" href="/stock-flow.css?v=2527e8589869f638feb5" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/mist-theme.css?v=7cba58fa92ce94c21451" />
+  <link rel="stylesheet" href="/stock-flow.css?v=7cba58fa92ce94c21451" />
 </head>
 <body>
   <div class="app-shell">
     <aside class="sidebar">
-      <div class="brand"><div class="brand-mark"><img src="/icons/app-v3-192.png" width="36" height="36" alt="exposure-manager 圖示" style="display:block;border-radius:12px" /></div><div><div class="brand-name">exposure-manager</div><div class="brand-sub">個人曝險管理</div></div></div>
+      <div class="brand"><div class="brand-mark"><img src="/icons/app-v3-192.png" width="36" height="36" alt="曝險管理圖示" style="display:block;border-radius:12px" /></div><div><div class="brand-name">曝險管理</div><div class="brand-sub">個人資產與風險記帳本</div></div></div>
       <div class="side-caption">投資組合</div>
       <nav class="main-nav" aria-label="主要功能">
         <button class="nav-item active" data-page="overview"><span class="nav-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span>總覽</button>
@@ -32,21 +32,21 @@
       <nav class="main-nav"><button class="nav-item" data-page="settings"><span class="nav-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.4 3-.6 2.2-2 .9-2-.7-2.2 3.8 1.6 1.5v2.5l-1.6 1.5L4.8 19l2-.7 2 .9.6 2.2h4.4l.6-2.2 2-.9 2 .7 2.2-3.8-1.6-1.5v-2.5l1.6-1.5-2.2-3.8-2 .7-2-.9-.6-2.2Z"/><circle cx="11.6" cy="12.2" r="3"/></svg></span>設定</button></nav>
       <div class="sidebar-bottom">
         <div class="connection-card"><div class="connection-head"><span class="status-dot" id="sideStatusDot"></span><span id="sideStatusText">檢查行情連線</span></div><div class="connection-sub" id="sideStatusSub">載入行情服務狀態中</div></div>
-        <div class="sidebar-foot">個人資產風險儀表板<br><span>資料僅儲存在此瀏覽器</span></div>
+        <div class="sidebar-foot">個人資產與曝險記帳本<br><span>資料只存在這台裝置，不會上傳</span></div>
       </div>
     </aside>
 
     <main class="main-area">
       <header class="topbar">
-        <div><h1 id="pageTitle">總覽</h1><p class="page-subtitle" id="pageEyebrow">持倉、曝險與市場觀察</p></div>
-        <div class="topbar-actions"><div class="market-status"><span class="status-dot" id="marketDot"></span><span id="marketStatusText">行情來源尚未設定</span></div><button class="icon-button" id="refreshAllBtn" title="更新行情" aria-label="更新行情"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></svg></button><button class="primary-button" id="quickAddBtn">＋ 新增持股</button></div>
+        <div><h1 id="pageTitle">總覽</h1><p class="page-subtitle" id="pageEyebrow">持股、風險倍數與市場溫度</p></div>
+        <div class="topbar-actions"><div class="market-status"><span class="status-dot" id="marketDot"></span><span id="marketStatusText">尚未連線行情</span></div><button class="icon-button" id="refreshAllBtn" title="更新行情" aria-label="更新行情"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></svg></button><button class="primary-button" id="quickAddBtn">＋ 新增持股</button></div>
       </header>
 
-      <aside class="install-strip" id="installStrip" aria-label="安裝應用程式"><span>放到桌面，以獨立視窗開啟</span><button type="button" class="secondary-button" id="installAppBtn">安裝桌面 App</button></aside>
+      <aside class="install-strip" id="installStrip" aria-label="安裝應用程式"><span>加到桌面，像一般 App 一樣獨立開啟</span><button type="button" class="secondary-button" id="installAppBtn">安裝到桌面</button></aside>
       <section class="page active" id="page-overview">
         <div class="overview-grid">
           <article class="panel total-panel">
-            <div class="panel-top"><div><div class="section-label">TOTAL PORTFOLIO VALUE</div><h2>資產總值</h2></div><span class="subtle-pill" id="holdingCount">0 個標的</span></div>
+            <div class="panel-top"><h2>資產總值</h2><span class="subtle-pill" id="holdingCount">0 個標的</span></div>
             <div class="total-value" id="totalAssets">NT$0</div>
             <div class="total-cost"><span>持股總成本</span><strong id="totalHoldingCost">—</strong></div>
             <div class="total-pnl-grid">
@@ -66,22 +66,22 @@
               <p>每檔損益＝（目前價格－昨收參考價）× 持有股數；報價時間可能略有不同。</p>
               <div class="daily-pnl-scroll" tabindex="0" role="region" aria-label="逐檔當日損益明細，可左右捲動"><table><thead><tr><th>標的</th><th class="right">持有股數</th><th class="right">昨收參考價</th><th class="right">目前價格</th><th class="right">當日損益</th><th>狀態／報價時間</th></tr></thead><tbody id="dailyPnlRows"></tbody></table></div>
             </details>
-            <div class="total-breakdown"><div><span class="break-dot lever"></span><span>槓桿部位</span><strong id="leverValue">NT$0</strong></div><div><span class="break-dot core"></span><span>原形部位</span><strong id="coreValue">NT$0</strong></div><div><span class="break-dot cash"></span><span>現金＋類現金</span><strong id="cashValue">NT$0</strong></div></div>
+            <div class="total-breakdown"><div><span class="break-dot lever"></span><span>槓桿部位</span><strong id="leverValue">NT$0</strong></div><div><span class="break-dot core"></span><span>原型部位</span><strong id="coreValue">NT$0</strong></div><div><span class="break-dot cash"></span><span>現金＋類現金</span><strong id="cashValue">NT$0</strong></div></div>
           </article>
           <article class="panel beta-panel">
-            <div class="beta-card-heading"><h2>目前 Beta</h2><button class="info-button" aria-label="查看 Beta 說明" data-tip="投資組合 Beta = 各持倉市值 × 個別 Beta 的加總 ÷ 總資產。現金 Beta 預設為 0。Beta 是風險曝險估計，不代表報酬保證。">i</button><span id="betaInRange" hidden>容忍區間內</span></div>
+            <div class="beta-card-heading"><h2>目前 Beta</h2><button class="info-button" aria-label="查看 Beta 說明" data-tip="投資組合 Beta = 各持股市值 × 個別 Beta 的加總 ÷ 總資產。現金 Beta 預設為 0。Beta 是風險曝險估計，不代表報酬保證。">i</button><span id="betaInRange" hidden>容忍區間內</span></div>
 
-            <div class="beta-main"><div class="beta-reading"><div class="beta-number" id="currentBeta">0.00</div><p class="beta-subtitle">資產整體曝險</p><button id="betaOverviewAction" class="beta-overview-action" data-goto="settings">開始設定 Beta／持股 →</button></div><div class="beta-details"><div><span>目標設定</span><strong><span id="overviewTargetBeta">1.00</span> <span id="betaToleranceText">± 10%</span></strong></div><div><span>與目標差距</span><strong id="betaGapBadge">-1.00 (-100.00%)</strong></div></div></div>
+            <div class="beta-main"><div class="beta-reading"><div class="beta-number" id="currentBeta">0.00</div><p class="beta-subtitle">整體風險倍數</p><button id="betaOverviewAction" class="beta-overview-action" data-goto="settings">設定持股與 Beta</button></div><div class="beta-details"><div><span>目標設定</span><strong><span id="overviewTargetBeta">1.00</span> <span id="betaToleranceText">± 10%</span></strong></div><div><span>與目標差距</span><strong id="betaGapBadge">-1.00 (-100.00%)</strong></div></div></div>
             <div class="beta-meter"><div class="meter-track" role="img" id="betaMeter" aria-label="Beta 刻度"><div class="meter-zone" id="betaToleranceZone"></div><div class="meter-fill" id="betaMeterFill"></div><div class="target-marker" id="betaTargetMarker"><span id="betaTargetLabel">目標 1.00</span></div><div class="current-marker" id="betaCurrentMarker"></div></div><div class="meter-scale" id="betaMeterScale"><span>0</span><span>0.5</span><span>1</span><span>1.5</span><span>2</span></div></div>
-            <div class="beta-foot"><span id="betaStatusText">尚未建立持股資料</span><button class="text-button" data-goto="rebalance">查看再平衡</button></div>
+            <div class="beta-foot"><span id="betaStatusText">尚未建立持股</span><button class="text-button" data-goto="rebalance">查看再平衡</button></div>
           </article>
 
 
           <article class="panel allocation-panel">
-            <div class="panel-top"><div><div class="section-label">ASSET ALLOCATION</div><h2>資產配置</h2></div><button class="info-button" data-tip="此圖依目前市值分類。目標比例可在「設定」調整，系統會在再平衡頁產生參考交易清單。">i</button></div>
-            <div class="allocation-content"><div class="donut-wrap"><div class="donut" id="allocationDonut" role="img" aria-label="資產配置比例"><div class="donut-hole"><strong id="allocationCenter">0%</strong><span>投資部位</span></div></div></div><div class="allocation-legend"><div><span class="legend-swatch lever"></span><div><strong>槓桿</strong><small id="leverPct">0% · 目標 20%</small></div></div><div><span class="legend-swatch core"></span><div><strong>原形</strong><small id="corePct">0% · 目標 60%</small></div></div><div><span class="legend-swatch cash"></span><div><strong>現金＋類現金</strong><small id="cashPct">0% · 目標 20%</small></div></div></div></div>
+            <div class="panel-top"><h2>資產配置</h2><button class="info-button" data-tip="此圖依目前市值分類。目標比例可在「設定」調整，系統會在再平衡頁產生參考調整清單。">i</button></div>
+            <div class="allocation-content"><div class="donut-wrap"><div class="donut" id="allocationDonut" role="img" aria-label="資產配置比例"><div class="donut-hole"><strong id="allocationCenter">0%</strong><span>投資部位</span></div></div></div><div class="allocation-legend"><div><span class="legend-swatch lever"></span><div><strong>槓桿</strong><small id="leverPct">0% · 目標 20%</small></div></div><div><span class="legend-swatch core"></span><div><strong>原型</strong><small id="corePct">0% · 目標 60%</small></div></div><div><span class="legend-swatch cash"></span><div><strong>現金＋類現金</strong><small id="cashPct">0% · 目標 20%</small></div></div></div></div>
           </article>
-          <article class="panel table-panel overview-table-panel"><div class="panel-top"><div><div class="section-label">CURRENT POSITIONS</div><h2>持倉概況</h2><span class="helper-text" id="overviewHoldingsCount"></span></div><div class="table-tools overview-holding-tools"><input class="search-input" id="overviewHoldingSearch" type="search" aria-label="搜尋持股代號或名稱" placeholder="搜尋代號／名稱" /><button class="secondary-button small" id="overviewExportCsvBtn">匯出全部 CSV</button><button class="text-button" id="overviewManageHoldingsBtn">編輯持股 ↗</button></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="持倉概況表格，可左右捲動"><table><colgroup><col class="holding-symbol-column"><col span="3"><col class="holding-pnl-column"><col span="2"><col class="holding-peak-column"><col class="holding-gain-column"></colgroup><thead><tr><th>標的</th><th class="right">目前價格</th><th class="right">平均成本</th><th class="right">持有市值</th><th class="right">未實現損益</th><th class="right">持有股數</th><th class="right">投組權重</th><th class="right">52 週最高價</th><th class="right">回到高點需漲</th></tr></thead><tbody id="overviewHoldingsBody"><tr><td colspan="9" class="empty-cell">尚未新增持股，請先輸入你的持倉資料。</td></tr></tbody></table></div><p class="holding-high-note">可左右滑動查看完整欄位。損益依目前報價及每股平均成本計算，未另計股息與稅費。52 週最高採還原日 K 的最高價。</p></article>
+          <article class="panel table-panel overview-table-panel"><div class="panel-top"><div><h2>持股概況</h2><span class="helper-text" id="overviewHoldingsCount"></span></div><div class="table-tools overview-holding-tools"><input class="search-input" id="overviewHoldingSearch" type="search" aria-label="搜尋持股代號或名稱" placeholder="搜尋代號／名稱" /><button class="secondary-button small" id="overviewExportCsvBtn">匯出全部 CSV</button><button class="text-button" id="overviewManageHoldingsBtn">編輯持股</button></div></div><div class="table-wrap" tabindex="0" role="region" aria-label="持股概況表格，可左右捲動"><table><colgroup><col class="holding-symbol-column"><col span="3"><col class="holding-pnl-column"><col span="2"><col class="holding-peak-column"><col class="holding-gain-column"></colgroup><thead><tr><th>標的</th><th class="right">目前價格</th><th class="right">平均成本</th><th class="right">持有市值</th><th class="right">未實現損益</th><th class="right">持有股數</th><th class="right">投組權重</th><th class="right">52 週最高價</th><th class="right">回到高點需漲</th></tr></thead><tbody id="overviewHoldingsBody"><tr><td colspan="9" class="empty-cell">尚未新增持股，可點右上角「＋ 新增持股」或到「設定 → 持股」輸入。</td></tr></tbody></table></div><p class="holding-high-note">可左右滑動查看完整欄位。損益依目前報價及每股平均成本計算，未另計股息與稅費。52 週最高採還原日 K 的最高價。</p></article>
           <article class="panel market-panel combined-market-panel">
             <div class="panel-top"><h2>市場水位</h2><div class="market-actions"><span class="subtle-pill">52 週收盤高點</span><button class="info-button" aria-label="查看市場水位說明" data-tip="兩張圖各以近一年歷史最高收盤為基準，顯示回檔幅度。0050 使用已儲存的還原日 K，加權指數使用證交所日線；目前行情隨永豐更新。">i</button></div></div>
             <div class="market-chart-toolbar market-shared-toolbar"><div id="marketRanges" role="group" aria-label="兩張走勢圖的共同時間範圍"><button type="button" data-range="1">1M</button><button type="button" data-range="3">3M</button><button type="button" data-range="6">6M</button><button type="button" data-range="12">1Y</button></div></div>
@@ -102,66 +102,66 @@
       </section>
 
       <section class="page" id="page-holdings">
-        <div class="page-intro"><div><h2>持股管理</h2><p>新增、編輯持倉與個別 Beta。行情更新後，市值及整體曝險會自動重算。</p></div><div class="intro-actions"><button class="secondary-button" id="swapOpenBtn">⇄ 標的互換</button><button class="primary-button" id="addHoldingBtn">＋ 新增持股</button></div></div>
+        <div class="page-intro"><div><h2>持股管理</h2><p>新增或編輯持股與個別 Beta。行情更新後，市值及整體風險倍數會自動重算。</p></div><div class="intro-actions"><button class="secondary-button" id="swapOpenBtn">⇄ 標的互換</button><button class="primary-button" id="addHoldingBtn">＋ 新增持股</button></div></div>
         <div class="mini-stats" id="holdingMiniStats"></div>
-        <article class="panel table-panel"><div class="panel-top"><div><h2>所有持倉</h2><span class="helper-text">價格顯示來源與最後更新時間可在編輯視窗確認</span></div><div class="table-tools"><input class="search-input" id="holdingSearch" placeholder="搜尋代號／名稱" /><button class="secondary-button small" id="exportCsvBtn">匯出 CSV</button></div></div><div class="table-wrap"><table><thead><tr><th>標的</th><th>配置類別</th><th class="right">持有數量</th><th class="right">成本均價</th><th class="right">目前價格</th><th class="right">市值</th><th class="right">Beta</th><th>報價狀態</th><th></th></tr></thead><tbody id="holdingsBody"><tr><td colspan="9" class="empty-cell">尚未建立持倉。</td></tr></tbody></table></div></article>
+        <article class="panel table-panel"><div class="panel-top"><div><h2>所有持股</h2><span class="helper-text">價格顯示來源與最後更新時間可在編輯視窗確認</span></div><div class="table-tools"><input class="search-input" id="holdingSearch" placeholder="搜尋代號／名稱" /><button class="secondary-button small" id="exportCsvBtn">匯出 CSV</button></div></div><div class="table-wrap"><table><thead><tr><th>標的</th><th>配置類別</th><th class="right">持有數量</th><th class="right">成本均價</th><th class="right">目前價格</th><th class="right">市值</th><th class="right">Beta</th><th>報價狀態</th><th></th></tr></thead><tbody id="holdingsBody"><tr><td colspan="9" class="empty-cell">尚未建立持股。</td></tr></tbody></table></div></article>
         <div class="notice-line"><span>ⓘ</span>本工具只提供部位計算與交易參考，不會連線券商下單；請自行確認交易單位、手續費、稅費與成交價格。</div>
       </section>
 
       <section class="page" id="page-rebalance">
         <div class="page-intro"><div><h2>再平衡計畫</h2><p>依目標配置比例計算各部位應調整的金額與股數。先調整目標，再依清單自行確認交易。</p></div><div class="intro-actions"><button class="secondary-button" id="rebalanceSwapBtn">⇄ 標的互換</button><button class="secondary-button" id="printPlanBtn">列印計畫</button></div></div>
         <div class="rebalance-summary-grid" id="rebalanceSummary"></div>
-        <article class="panel rebalance-panel"><div class="panel-top"><div><div class="section-label">TARGET VS CURRENT</div><h2>目標配置與目前配置</h2></div><button class="text-button" data-goto="settings">調整目標比例 ↗</button></div><div id="allocationCompare" class="allocation-compare"></div></article>
-        <article class="panel table-panel"><div class="panel-top"><div><div class="section-label">TRADE SUGGESTIONS</div><h2>建議調整清單</h2><span class="helper-text">目標類別金額會依同類持倉目前市值比例分配；未持有的目標類別會顯示「待指定標的」。</span></div><span class="subtle-pill" id="planStatusPill">計算中</span></div><div class="table-wrap"><table><thead><tr><th>標的／分類</th><th class="right">目前市值</th><th class="right">目標市值</th><th class="right">調整金額</th><th class="right">參考股數</th><th>建議動作</th></tr></thead><tbody id="rebalanceBody"><tr><td colspan="6" class="empty-cell">新增持倉與資產後，即可產生再平衡建議。</td></tr></tbody></table></div><div class="rebalance-foot" id="rebalanceFoot"></div></article>
+        <article class="panel rebalance-panel"><div class="panel-top"><h2>目標配置與目前配置</h2><button class="text-button" data-goto="settings">調整目標比例</button></div><div id="allocationCompare" class="allocation-compare"></div></article>
+        <article class="panel table-panel"><div class="panel-top"><div><h2>建議調整清單</h2><span class="helper-text">目標類別金額會依同類持股目前市值比例分配；未持有的目標類別會顯示「待指定標的」。</span></div><span class="subtle-pill" id="planStatusPill">計算中</span></div><div class="table-wrap"><table><thead><tr><th>標的／分類</th><th class="right">目前市值</th><th class="right">目標市值</th><th class="right">調整金額</th><th class="right">參考股數</th><th>建議動作</th></tr></thead><tbody id="rebalanceBody"><tr><td colspan="6" class="empty-cell">新增持股與資產後，即可產生再平衡建議。</td></tr></tbody></table></div><div class="rebalance-foot" id="rebalanceFoot"></div></article>
         <div class="notice-line"><span>ⓘ</span>目標配置是依總資產市值計算的模型建議；股數為估算值，未計入交易成本、滑價、整股／零股限制及稅費。</div>
       </section>
 
       <section class="page" id="page-history">
-        <div class="page-intro"><div><h2>歷史紀錄</h2><p>手動保存每日資產快照，追蹤資產總值與整體 Beta 的變化。</p></div><div class="intro-actions"><button class="secondary-button" id="historyExportBtn">匯出紀錄 CSV</button><button class="primary-button" id="saveSnapshotBtn">＋ 儲存今日紀錄</button></div></div>
+        <div class="page-intro"><div><h2>歷史紀錄</h2><p>記下每天的資產與風險狀態，方便日後回顧變化。</p></div><div class="intro-actions"><button class="secondary-button" id="historyExportBtn">匯出紀錄 CSV</button><button class="primary-button" id="saveSnapshotBtn">＋ 儲存今日紀錄</button></div></div>
         <div class="history-summary" id="historySummary"></div>
-        <article class="panel table-panel"><div class="panel-top"><div><h2>每日快照</h2><span class="helper-text">快照儲存在目前瀏覽器；清除瀏覽器資料前請先匯出。</span></div><button class="text-button danger-text" id="clearHistoryBtn">清除歷史</button></div><div class="table-wrap"><table><thead><tr><th>紀錄日期</th><th class="right">資產總值</th><th class="right">整體 Beta</th><th class="right">槓桿比例</th><th class="right">原形比例</th><th class="right">現金比例</th><th></th></tr></thead><tbody id="historyBody"><tr><td colspan="7" class="empty-cell">尚無歷史快照。每日收盤後可按「儲存今日紀錄」。</td></tr></tbody></table></div></article>
+        <article class="panel table-panel"><div class="panel-top"><div><h2>每日快照</h2><span class="helper-text">紀錄只保存在這台裝置的瀏覽器；清除瀏覽器資料前請先匯出備份。</span></div><button class="text-button danger-text" id="clearHistoryBtn">清除歷史</button></div><div class="table-wrap"><table><thead><tr><th>紀錄日期</th><th class="right">資產總值</th><th class="right">整體 Beta</th><th class="right">槓桿比例</th><th class="right">原型比例</th><th class="right">現金比例</th><th></th></tr></thead><tbody id="historyBody"><tr><td colspan="7" class="empty-cell">還沒有歷史紀錄，收盤後可點右上角「儲存今日紀錄」。</td></tr></tbody></table></div></article>
       </section>
 
       <section class="page" id="page-settings">
         <div class="page-intro"><div><h2>系統設定</h2><p>管理目標 Beta、目標配置、報價更新頻率與基準標的。</p></div></div>
         <div class="settings-grid">
-          <article class="panel settings-card"><div class="section-label">RISK TARGET</div><h2>風險目標</h2><div class="form-grid"><label>目標 Beta<input id="settingTargetBeta" type="number" min="0" max="5" step="0.05" /></label><label>容許偏離幅度 (%)<input id="settingTolerance" type="number" min="0" max="50" step="1" /></label></div><div class="field-note">例如目標 Beta 1.00、容許 ±10%，代表可接受區間為 0.90～1.10。</div></article>
-          <article class="panel settings-card"><div class="section-label">TARGET ALLOCATION</div><h2>目標資產配置</h2><div class="allocation-inputs"><label><span><i class="legend-swatch lever"></i>槓桿比例</span><div class="input-suffix"><input id="targetLever" type="number" min="0" max="100" step="1" /><b>%</b></div></label><label><span><i class="legend-swatch core"></i>原形比例</span><div class="input-suffix"><input id="targetCore" type="number" min="0" max="100" step="1" /><b>%</b></div></label><label><span><i class="legend-swatch cash"></i>現金＋類現金</span><div class="input-suffix"><input id="targetCash" type="number" min="0" max="100" step="1" /><b>%</b></div></label></div><div class="allocation-total"><span>合計</span><strong id="targetAllocationTotal">100%</strong><span class="field-note" id="allocationValidation">三項比例合計必須為 100%。</span></div></article>
-          <article class="panel settings-card"><div class="section-label">MARKET DATA</div><h2>行情資料來源</h2><div class="provider-row"><div class="provider-logo">永</div><div><strong>永豐 Shioaji</strong><p>台股、ETF 與加權指數盤中報價</p></div><span class="provider-state" id="providerState">等待本機服務</span></div><div class="field-note">這台電腦的本機服務接收永豐行情。首次連線時，請在瀏覽器允許本機網路存取。還原日 K 與 52 週高點顯示既有資料，個別 Beta 可手動輸入。</div><div class="api-state-box" id="shioajiModeText">等待本機服務</div><button class="secondary-button small" id="checkApiBtn">連線本機永豐</button>
-          <div><p class="field-note" id="ngrokPairHint"></p><button type="button" class="secondary-button small" id="pairNgrokBtn">啟用 ngrok 預設</button><p class="field-note" role="status" id="ngrokPairStatus"></p></div>
+          <article class="panel settings-card"><h2>風險目標</h2><div class="form-grid"><label>目標 Beta<input id="settingTargetBeta" type="number" min="0" max="5" step="0.05" /></label><label>容許偏離幅度 (%)<input id="settingTolerance" type="number" min="0" max="50" step="1" /></label></div><div class="field-note">例如目標 Beta 1.00、容許 ±10%，代表可接受區間為 0.90～1.10。</div></article>
+          <article class="panel settings-card"><h2>目標資產配置</h2><div class="allocation-inputs"><label><span><i class="legend-swatch lever"></i>槓桿比例</span><div class="input-suffix"><input id="targetLever" type="number" min="0" max="100" step="1" /><b>%</b></div></label><label><span><i class="legend-swatch core"></i>原型比例</span><div class="input-suffix"><input id="targetCore" type="number" min="0" max="100" step="1" /><b>%</b></div></label><label><span><i class="legend-swatch cash"></i>現金＋類現金</span><div class="input-suffix"><input id="targetCash" type="number" min="0" max="100" step="1" /><b>%</b></div></label></div><div class="allocation-total"><span>合計</span><strong id="targetAllocationTotal">100%</strong><span class="field-note" id="allocationValidation">三項比例合計必須為 100%。</span></div></article>
+          <article class="panel settings-card"><h2>行情資料來源</h2><div class="provider-row"><div class="provider-logo">永</div><div><strong>永豐 Shioaji</strong><p>台股、ETF 與加權指數盤中報價</p></div><span class="provider-state" id="providerState">等待本機服務</span></div><div class="field-note">這台電腦的本機服務接收永豐行情。首次連線時，請在瀏覽器允許本機網路存取。還原日 K 與 52 週高點顯示既有資料，個別 Beta 可手動輸入。</div><div class="api-state-box" id="shioajiModeText">等待本機服務</div><button class="secondary-button small" id="checkApiBtn">連線本機永豐</button>
+          <div><p class="field-note" id="ngrokPairHint"></p><button type="button" class="secondary-button small" id="pairNgrokBtn">啟用 ngrok 遠端連線</button><p class="field-note" role="status" id="ngrokPairStatus"></p></div>
           <form id="shioajiPairForm"><label>Tailscale 備用連線<input type="url" id="shioajiRemoteUrl" autocomplete="off" placeholder="https://電腦名稱.網路名稱.ts.net" required></label><p class="field-note">首次使用手機或需要備用行情時，請連上和家中電腦相同的 Tailscale 帳號。</p><div class="data-actions"><button type="submit" class="secondary-button small" id="pairShioajiBtn">儲存備用連線</button><button type="button" class="text-button" id="clearShioajiRemoteBtn" hidden>清除備用網址</button></div><p class="field-note" role="status" id="shioajiPairStatus"></p></form></article>
-          <article class="panel settings-card"><div class="section-label">REFRESH & BENCHMARK</div><h2>更新與基準設定</h2><div class="form-grid"><label>市場水位標的<input id="benchmarkSymbol" value="0050" maxlength="12" /></label></div><div class="field-note">市場水位、加權指數與持倉共用一條行情連線。前兩項每 20 秒更新，持倉每 60 秒更新。</div></article>
-          <article class="panel settings-card wide-card"><div class="section-label">DATA & PRIVACY</div><h2>資料管理</h2><p class="settings-description">完整備份包含持倉設定與已儲存的走勢，包括 0050、加權指數、融資、維持率、VIXTWN、CNN 情緒，以及已查看個股最近一個交易日的盤中走勢與 XQ 分類資訊。匯入後，加權指數日線會重算 KD、RSI、MACD。</p><div class="data-actions"><button class="secondary-button" id="backupBtn">下載資料備份 JSON</button><label class="secondary-button file-label">匯入備份 JSON<input id="restoreInput" type="file" accept="application/json" hidden /></label><button class="text-button danger-text" id="resetAllBtn">清空所有資料</button></div></article>
+          <article class="panel settings-card"><h2>更新與基準設定</h2><div class="form-grid"><label>市場水位標的<input id="benchmarkSymbol" value="0050" maxlength="12" /></label></div><div class="field-note">市場水位、加權指數與持股共用同一條行情連線；市場每 20 秒更新，持股每 60 秒更新。</div></article>
+          <article class="panel settings-card wide-card"><h2>資料管理</h2><p class="settings-description">完整備份包含持股設定與已儲存的走勢（含 0050、加權指數、融資、維持率、VIXTWN、美股情緒，以及已查看個股最近一個交易日的盤中走勢）。匯入後，加權指數日線會重算 KD、RSI、MACD。</p><div class="data-actions"><button class="secondary-button" id="backupBtn">下載備份檔案</button><label class="secondary-button file-label">匯入備份檔<input id="restoreInput" type="file" accept="application/json" hidden /></label><button class="text-button danger-text" id="resetAllBtn">清空所有資料</button></div></article>
         </div>
         <div class="settings-save-row"><span id="settingsSaveStatus">設定會自動儲存</span><button class="primary-button" id="saveSettingsBtn">儲存設定</button></div>
       </section>
-      <footer class="app-footer"><span>EXPOSURE-MANAGER</span><span id="footerUpdated">尚未更新行情</span></footer>
+      <footer class="app-footer"><span>曝險管理 · 資料僅保存於本機</span><span id="footerUpdated">尚未更新行情</span></footer>
     </main>
   </div>
 
   <div class="mobile-nav" id="mobileNav"><button class="active" data-page="overview"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>總覽</span></button><button data-page="rebalance"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4"/></svg><span>再平衡</span></button><button data-page="history"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><span>歷史</span></button><button data-page="settings"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.4 3-.6 2.2-2 .9-2-.7-2.2 3.8 1.6 1.5v2.5l-1.6 1.5L4.8 19l2-.7 2 .9.6 2.2h4.4l.6-2.2 2-.9 2 .7 2.2-3.8-1.6-1.5v-2.5l1.6-1.5-2.2-3.8-2 .7-2-.9-.6-2.2Z"/><circle cx="11.6" cy="12.2" r="3"/></svg><span>設定</span></button></div>
 
-  <div class="modal-backdrop" id="holdingModal" aria-hidden="true"><div class="modal"><div class="modal-head"><div><div class="section-label">POSITION EDITOR</div><h2 id="holdingModalTitle">新增持股</h2></div><button class="modal-close" data-close="holdingModal">×</button></div><form id="holdingForm"><input type="hidden" id="editHoldingId" /><div class="form-grid"><label>股票／ETF 代號<input id="assetSymbol" required maxlength="12" placeholder="例如 0050" /></label><label>標的名稱<input id="assetName" placeholder="例如 元大台灣50" /></label><label>配置類別<select id="assetCategory"><option value="lever">槓桿</option><option value="core" selected>原形</option><option value="cash">現金＋類現金</option></select></label><label>個別 Beta<input id="assetBeta" type="number" min="-5" max="10" step="0.05" value="1" required /></label><label>持有數量<input id="assetQuantity" type="number" min="0" step="0.0001" value="0" required /></label><label>每股平均成本（選填）<input id="assetCost" type="number" min="0" step="any" placeholder="可留白" /></label><label>目前價格（手動備援）<input id="assetPrice" type="number" min="0" step="0.01" value="0" /></label><label>每股 Beta 估算<button type="button" class="secondary-button full-width" id="estimateBetaBtn">以 0050 為基準估算 β</button></label></div><div class="modal-note" id="assetQuoteHint">永豐本機服務連線後會更新報價；也可輸入手動備援價。</div><div class="modal-actions"><button type="button" class="text-button danger-text" id="deleteHoldingBtn" hidden>刪除此持倉</button><span></span><button type="button" class="secondary-button" data-close="holdingModal">取消</button><button type="submit" class="primary-button">儲存持倉</button></div></form></div></div>
+  <div class="modal-backdrop" id="holdingModal" aria-hidden="true"><div class="modal"><div class="modal-head"><h2 id="holdingModalTitle">新增持股</h2><button class="modal-close" data-close="holdingModal">×</button></div><form id="holdingForm"><input type="hidden" id="editHoldingId" /><div class="form-grid"><label>股票／ETF 代號<input id="assetSymbol" required maxlength="12" placeholder="例如 0050" /></label><label>標的名稱<input id="assetName" placeholder="例如 元大台灣50" /></label><label>配置類別<select id="assetCategory"><option value="lever">槓桿</option><option value="core" selected>原型</option><option value="cash">現金＋類現金</option></select></label><label>個別 Beta<input id="assetBeta" type="number" min="-5" max="10" step="0.05" value="1" required /></label><label>持有數量<input id="assetQuantity" type="number" min="0" step="0.0001" value="0" required /></label><label>每股平均成本（選填）<input id="assetCost" type="number" min="0" step="any" placeholder="可留白" /></label><label>目前價格（手動備援）<input id="assetPrice" type="number" min="0" step="0.01" value="0" /></label><label>每股 Beta 估算<button type="button" class="secondary-button full-width" id="estimateBetaBtn">以 0050 為基準估算 β</button></label></div><div class="modal-note" id="assetQuoteHint">永豐本機服務連線後會更新報價；也可輸入手動備援價。</div><div class="modal-actions"><button type="button" class="text-button danger-text" id="deleteHoldingBtn" hidden>刪除此持股</button><span></span><button type="button" class="secondary-button" data-close="holdingModal">取消</button><button type="submit" class="primary-button">儲存持股</button></div></form></div></div>
 
-  <div class="modal-backdrop" id="swapModal" aria-hidden="true"><div class="modal swap-modal"><div class="modal-head"><div><div class="section-label">SECURITY SWITCH</div><h2>再平衡標的互換</h2></div><button class="modal-close" data-close="swapModal">×</button></div><form id="swapForm"><label>欲替換的原持倉<select id="swapFrom" required></select></label><div class="swap-arrow">↓ 替換為 ↓</div><div class="form-grid"><label>新標的代號<input id="swapSymbol" required maxlength="12" placeholder="例如 00631L" /></label><label>新標的名稱<input id="swapName" placeholder="例如 元大台灣50正2" /></label><label>新標的 Beta<input id="swapBeta" type="number" min="-5" max="10" step="0.05" value="2" required /></label><label>新標的目前價格<input id="swapPrice" type="number" min="0" step="0.01" value="0" required /></label></div><button type="button" class="secondary-button small" id="fetchSwapQuoteBtn">↻ 取得新標的報價</button><div class="field-note" id="swapQuoteStamp">尚未取得新標的報價</div><div class="swap-mode"><div class="field-caption">互換計算方式</div><label class="radio-card"><input type="radio" name="swapMode" value="value" checked /><span><strong>保留原持倉市值</strong><small>換入後的市值與原持倉接近</small></span></label><label class="radio-card"><input type="radio" name="swapMode" value="beta" /><span><strong>保留原 Beta 曝險金額</strong><small>讓換入後的 Beta × 市值與原持倉相同</small></span></label></div><div class="swap-preview" id="swapPreview"><span>輸入標的與價格後，這裡會顯示互換結果。</span></div><div class="modal-note">此功能只修改本工具中的持倉模型，不會實際賣出或買進。若新標的已在持倉中，系統會合併數量並以新標的目前價格估算合併成本。</div><div class="modal-actions"><span></span><button type="button" class="secondary-button" data-close="swapModal">取消</button><button type="submit" class="primary-button">確認互換標的</button></div></form></div></div>
+  <div class="modal-backdrop" id="swapModal" aria-hidden="true"><div class="modal swap-modal"><div class="modal-head"><h2>再平衡標的互換</h2><button class="modal-close" data-close="swapModal">×</button></div><form id="swapForm"><label>欲替換的原持股<select id="swapFrom" required></select></label><div class="swap-arrow">↓ 替換為 ↓</div><div class="form-grid"><label>新標的代號<input id="swapSymbol" required maxlength="12" placeholder="例如 00631L" /></label><label>新標的名稱<input id="swapName" placeholder="例如 元大台灣50正2" /></label><label>新標的 Beta<input id="swapBeta" type="number" min="-5" max="10" step="0.05" value="2" required /></label><label>新標的目前價格<input id="swapPrice" type="number" min="0" step="0.01" value="0" required /></label></div><button type="button" class="secondary-button small" id="fetchSwapQuoteBtn">↻ 取得新標的報價</button><div class="field-note" id="swapQuoteStamp">尚未取得新標的報價</div><div class="swap-mode"><div class="field-caption">互換計算方式</div><label class="radio-card"><input type="radio" name="swapMode" value="value" checked /><span><strong>保留原持股市值</strong><small>換入後的市值與原持股接近</small></span></label><label class="radio-card"><input type="radio" name="swapMode" value="beta" /><span><strong>保留原 Beta 曝險金額</strong><small>讓換入後的 Beta × 市值與原持股相同</small></span></label></div><div class="swap-preview" id="swapPreview"><span>輸入標的與價格後，這裡會顯示互換結果。</span></div><div class="modal-note">此功能只修改本工具中的持股模型，不會實際賣出或買進。若新標的已在持股中，系統會合併數量並以新標的目前價格估算合併成本。</div><div class="modal-actions"><span></span><button type="button" class="secondary-button" data-close="swapModal">取消</button><button type="submit" class="primary-button">確認互換標的</button></div></form></div></div>
   <div class="toast" id="toast" role="status"></div>
-  <dialog id="installHelp" class="install-help" aria-labelledby="installHelpTitle"><h2 id="installHelpTitle">安裝 exposure-manager</h2><p id="installHelpStatus" role="status">請使用 Chrome 或 Edge 開啟此網站。</p><ol><li>在網址列右側按「安裝」圖示；若沒有出現，開啟瀏覽器選單，尋找「安裝 exposure-manager」或「將這個網站安裝為應用程式」。</li><li>確認安裝後，從桌面或開始功能表開啟。可在瀏覽器的 App 管理中建立桌面捷徑。</li></ol><p>iPhone／iPad：在 Safari 分享選單選「加入主畫面」，並啟用「作為網頁 App 開啟」（若有此選項）。</p><p>請使用原本存有持倉的瀏覽器與使用者設定檔安裝。其他瀏覽器或裝置可用「設定 → 匯出完整備份／匯入備份 JSON」還原資料。行情需要網路連線。</p><button type="button" class="primary-button" id="closeInstallHelp">知道了</button></dialog>
-  <script src="/install.js?v=2527e8589869f638feb5"></script>
-  <script src="/market-quotes.js?v=2527e8589869f638feb5"></script>
-  <script src="/market-level-chart.js?v=2527e8589869f638feb5"></script>
-  <script src="/risk-engine.js?v=2527e8589869f638feb5"></script>
-  <script src="/margin-data.js?v=2527e8589869f638feb5"></script>
-  <script src="/cnn-sentiment.js?v=2527e8589869f638feb5"></script>
-  <script src="/stock-flow-data.js?v=2527e8589869f638feb5"></script>
-  <script src="/app.js?v=2527e8589869f638feb5"></script>
-  <script src="/risk-policy.js?v=2527e8589869f638feb5"></script>
-  <script src="/overheat-ui.js?v=2527e8589869f638feb5"></script>
-  <script src="/index-price-chart.js?v=2527e8589869f638feb5"></script>
-  <script src="/margin-ui.js?v=2527e8589869f638feb5"></script>
-  <script src="/cnn-sentiment-ui.js?v=2527e8589869f638feb5"></script>
-  <script src="/index-signals-ui.js?v=2527e8589869f638feb5"></script>
-  <script src="/strategy-report-ui.js?v=2527e8589869f638feb5"></script>
-  <script src="/execution-report-ui.js?v=2527e8589869f638feb5"></script>
-  <script src="/stock-flow-ui.js?v=2527e8589869f638feb5"></script>
+  <dialog id="installHelp" class="install-help" aria-labelledby="installHelpTitle"><h2 id="installHelpTitle">安裝「曝險管理」</h2><p id="installHelpStatus" role="status">請使用 Chrome 或 Edge 開啟此網站。</p><ol><li>在網址列右側按「安裝」圖示；若沒有出現，開啟瀏覽器選單，尋找「安裝 曝險管理」或「將這個網站安裝為應用程式」。</li><li>確認安裝後，從桌面或開始功能表開啟。可在瀏覽器的 App 管理中建立桌面捷徑。</li></ol><p>iPhone／iPad：在 Safari 分享選單選「加入主畫面」，並啟用「作為網頁 App 開啟」（若有此選項）。</p><p>請使用原本存有持股的瀏覽器安裝。若要轉移到其他裝置或瀏覽器，可在「設定 → 下載備份檔案／匯入備份檔」還原資料。行情需要網路連線。</p><button type="button" class="primary-button" id="closeInstallHelp">知道了</button></dialog>
+  <script src="/install.js?v=7cba58fa92ce94c21451"></script>
+  <script src="/market-quotes.js?v=7cba58fa92ce94c21451"></script>
+  <script src="/market-level-chart.js?v=7cba58fa92ce94c21451"></script>
+  <script src="/risk-engine.js?v=7cba58fa92ce94c21451"></script>
+  <script src="/margin-data.js?v=7cba58fa92ce94c21451"></script>
+  <script src="/cnn-sentiment.js?v=7cba58fa92ce94c21451"></script>
+  <script src="/stock-flow-data.js?v=7cba58fa92ce94c21451"></script>
+  <script src="/app.js?v=7cba58fa92ce94c21451"></script>
+  <script src="/risk-policy.js?v=7cba58fa92ce94c21451"></script>
+  <script src="/overheat-ui.js?v=7cba58fa92ce94c21451"></script>
+  <script src="/index-price-chart.js?v=7cba58fa92ce94c21451"></script>
+  <script src="/margin-ui.js?v=7cba58fa92ce94c21451"></script>
+  <script src="/cnn-sentiment-ui.js?v=7cba58fa92ce94c21451"></script>
+  <script src="/index-signals-ui.js?v=7cba58fa92ce94c21451"></script>
+  <script src="/strategy-report-ui.js?v=7cba58fa92ce94c21451"></script>
+  <script src="/execution-report-ui.js?v=7cba58fa92ce94c21451"></script>
+  <script src="/stock-flow-ui.js?v=7cba58fa92ce94c21451"></script>
 </body>
 </html>

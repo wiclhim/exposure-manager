@@ -25,7 +25,7 @@
     <section class="cnn-plot"><h3>恐懼貪婪指數走勢 <small>0–100 分，低分恐懼、高分貪婪</small></h3><p id="cnnFearNow" class="cnn-fear-now"></p><div id="cnnFearChart" class="cnn-chart"></div><ol id="cnnFearLegend" class="cnn-layer-legend" aria-label="恐懼貪婪五層分界">${CnnSentiment.FEAR_LAYERS.map(layer=>`<li data-fear-layer="${layer.id}" aria-current="false"><span>${layer.label}</span><small>${layer.range.replace('<','&lt;')}</small></li>`).join('')}</ol></section>
     <section class="cnn-plot cnn-put-plot"><h3>Put/Call 比率走勢 <small>5 日平均；虛線為 1.00 參考值</small></h3><p id="cnnPutCoverage" class="cnn-coverage"></p><div id="cnnPutChart" class="cnn-chart"></div></section>
     <div class="cnn-inspector"><label for="cnnSentimentCursor">查看日期</label><input id="cnnSentimentCursor" type="range" min="0" max="0" value="0" disabled/><output id="cnnSentimentInspect" for="cnnSentimentCursor" aria-live="polite"></output></div>
-    <details class="cnn-explanation"><summary>指標與更新方式</summary><p>恐懼貪婪指數綜合七項美股指標。底色以原始分數分層：未滿25為極度恐懼、25至未滿45為恐懼、45至未滿55為中性、55至未滿75為貪婪、75以上為極度貪婪。框線標示最新值所在層，圖上白邊圓點標示最新位置；查看歷史時，下方讀數另列該日層級。</p><p>Put/Call 顯示 CNN 的 5 日平均賣權／買權比率，與 0–100 分的情緒評分不同。</p><p>圖表保留 CNN 日線的日期標記，同一資料日保留最新一筆；上方另列來源更新的美東與台灣時間。兩種指標可能有不同資料日期，未提供的日期留白、不補線。近60日、近120日以資料日計算；近一年取最新資料日往前一年。</p><p>總覽在前景時每15分鐘檢查，背景暫停。已儲存走勢會包含在「匯出完整備份」中；更新失敗時保留原資料及來源時間。這是市場觀察資料，採用 Beta 建議仍由你確認。</p></details>
+    <details class="cnn-explanation"><summary>指標與更新方式</summary><p>恐懼貪婪指數綜合七項美股指標。底色以原始分數分層：未滿25為極度恐懼、25至未滿45為恐懼、45至未滿55為中性、55至未滿75為貪婪、75以上為極度貪婪。框線標示最新值所在層，圖上白邊圓點標示最新位置；查看歷史時，下方讀數另列該日層級。</p><p>Put/Call 顯示 CNN 的 5 日平均賣權／買權比率，與 0–100 分的情緒評分不同。</p><p>圖表保留 CNN 日線的日期標記，同一資料日保留最新一筆；上方另列來源更新的美東與台灣時間。兩種指標可能有不同資料日期，未提供的日期留白、不補線。近60日、近120日以資料日計算；近一年取最新資料日往前一年。</p><p>停留在總覽頁時會每 15 分鐘自動檢查更新，切換分頁或背景時暫停。已儲存走勢會包含在「下載備份檔案」中；更新失敗時保留原資料及來源時間。這是市場觀察資料，採用 Beta 建議仍由你確認。</p></details>
     <p class="cnn-source">資料來源：<a href="https://edition.cnn.com/markets/fear-and-greed" target="_blank" rel="noopener noreferrer">CNN Fear &amp; Greed Index</a></p>`;
   document.querySelector('.margin-panel').insertAdjacentElement('afterend',panel);
   const $=id=>document.getElementById(id);
@@ -34,7 +34,7 @@
   function sourceTime(time){return time?`美東 ${dateTime(time,'America/New_York')}／台灣 ${dateTime(time,'Asia/Taipei')}`:'尚無來源時間';}
   function foreground(){return !document.hidden&&document.getElementById('page-overview').classList.contains('active');}
   function status(){
-    $('cnnSentimentStatus').textContent=active?(data?'正在更新，顯示已儲存資料…':'正在讀取 CNN 資料…'):failure?`${failure}${data?'，保留上次資料。':'，可稍後重試或查看 CNN 原頁。'}`:data?'CNN 來源時間分別列於下方；總覽前景每15分鐘檢查。':'尚無 CNN 資料，可按「更新資料」取得。';
+    $('cnnSentimentStatus').textContent=active?(data?'正在更新，顯示已儲存資料…':'正在讀取 CNN 資料…'):failure?`${failure}${data?'，保留上次資料。':'，可稍後重試或查看 CNN 原頁。'}`:data?'CNN 來源時間分別列於下方；停留在總覽頁時每 15 分鐘自動檢查。':'尚無 CNN 資料，可按「更新資料」取得。';
     panel.classList.toggle('cnn-update-failed',Boolean(failure));
   }
   function chart(values,key){

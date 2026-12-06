@@ -35,7 +35,7 @@
     if(active&&!all.some(row=>row.symbol===active))close();
     const holdings=[...new Map(all.map(row=>[row.symbol,row])).values()].filter(row=>(row.symbol+' '+row.name).toLowerCase().includes(search));
     const next=JSON.stringify(holdings);
-    if(next!==signature){signature=next;host.innerHTML=holdings.length?`<div class="flow-section-title"><h3>個股當日走勢</h3><span>股價・均價・大小單買賣力</span></div><div class="flow-stock-list"><div class="flow-stock-columns" aria-hidden="true"><span>代號</span><span>名稱</span><span></span></div>`+holdings.map(row=>`<button type="button" class="stock-flow-trigger" data-flow-symbol="${escape(row.symbol)}" aria-haspopup="dialog" aria-controls="stockFlowDialog"><strong class="flow-stock-code">${escape(row.symbol)}</strong><span class="flow-stock-name">${escape(row.name)}</span><span class="flow-open-label">開啟看盤 ↗</span></button>`).join('')+'</div>':'';}
+    if(next!==signature){signature=next;host.innerHTML=holdings.length?`<div class="flow-section-title"><h3>個股當日走勢</h3><span>股價、均價與大小單買賣力</span></div><div class="flow-stock-list"><div class="flow-stock-columns" aria-hidden="true"><span>代號</span><span>名稱</span><span></span></div>`+holdings.map(row=>`<button type="button" class="stock-flow-trigger" data-flow-symbol="${escape(row.symbol)}" aria-haspopup="dialog" aria-controls="stockFlowDialog"><strong class="flow-stock-code">${escape(row.symbol)}</strong><span class="flow-stock-name">${escape(row.name)}</span><span class="flow-open-label">查看走勢</span></button>`).join('')+'</div>':'';}
     schedule();
   }
   function open(symbol,opener){

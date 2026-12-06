@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "exposure-manager",
-  "short_name": "Exposure",
-  "description": "個人投資組合、Beta 曝險與再平衡管理",
+  "name": "曝險管理",
+  "short_name": "曝險管理",
+  "description": "個人持股、Beta 曝險與資產再平衡記帳本",
   "lang": "zh-Hant",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f3f5f6",
-  "theme_color": "#f3f5f6",
+  "background_color": "#F5F4F0",
+  "theme_color": "#F5F4F0",
   "prefer_related_applications": false,
   "icons": [
     {

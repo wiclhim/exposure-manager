@@ -9,7 +9,7 @@
   let indicatorRows = [], indicatorDate = null;
   if(config.baselinePreset!=='1.30'){config.baseline=1.3;config.baselinePreset='1.30';localStorage.setItem(KEY,JSON.stringify(config));}
   const panel=document.createElement('article');panel.className='panel index-signals-panel';
-  panel.innerHTML='<div class="panel-top"><div><div class="section-label">TAIEX · BETA GUIDE</div><h2>Beta 調整建議</h2></div><button class="secondary-button small" id="indexSignalsRefresh">更新指數</button></div><p id="indexSignalsStatus">正在取得加權指數日線…</p><p id="indexSignalsLive" hidden></p><p id="indexSignalsPreview" hidden></p><div id="indexSignalsContent"></div><details id="betaHistoryDetails" class="beta-fold"><summary>歷史驗證與比較</summary><p class="beta-note">試行規則可能增加交易成本、錯過漲幅，歷史結果不保證未來績效。</p><div id="betaHeatComparison"></div><div id="betaHistoryReports"></div></details>';
+  panel.innerHTML='<div class="panel-top"><h2>Beta 調整建議</h2><button class="secondary-button small" id="indexSignalsRefresh">更新指數</button></div><p id="indexSignalsStatus">正在取得加權指數日線…</p><p id="indexSignalsLive" hidden></p><p id="indexSignalsPreview" hidden></p><div id="indexSignalsContent"></div><details id="betaHistoryDetails" class="beta-fold"><summary>歷史驗證與比較</summary><p class="beta-note">試行規則可能增加交易成本或錯過漲幅，過去的回測結果不代表未來表現。</p><div id="betaHeatComparison"></div><div id="betaHistoryReports"></div></details>';
   document.querySelector('#page-overview .overview-grid').append(panel);
   const $=id=>document.getElementById(id),fmt=value=>value==null?'—':Number(value).toFixed(2),escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmtIndex=value=>value.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -48,12 +48,12 @@
     const valid=rows.flatMap(r=>keys.map(k=>r[k])).filter(v=>v!=null);if(!valid.length)return '';
     let min=limits?limits[0]:Math.min(...valid,0),max=limits?limits[1]:Math.max(...valid,0);const padding=(max-min||1)*.1;if(!limits){min-=padding;max+=padding;}
     const x=i=>45+i/Math.max(1,rows.length-1)*690,y=v=>18+(max-v)/(max-min||1)*140;
-    let svg=[0,.5,1].map(f=>{const v=min+(max-min)*f;return `<line x1="45" x2="735" y1="${y(v)}" y2="${y(v)}" stroke="#e2e6dc"/><text x="40" y="${y(v)+4}" text-anchor="end">${v.toFixed(0)}</text>`;}).join('');
-    keys.forEach((key,j)=>{if(key==='histogram'){rows.forEach((r,i)=>{if(r[key]!=null)svg+=`<rect x="${x(i)-2}" y="${Math.min(y(0),y(r[key]))}" width="4" height="${Math.max(1,Math.abs(y(r[key])-y(0)))}" fill="${r[key]>=0?'#789b87':'#c38c84'}"/>`;});}else svg+=`<polyline points="${rows.map((r,i)=>r[key]==null?'':`${x(i)},${y(r[key])}`).filter(Boolean).join(' ')}" fill="none" stroke="${colors[j]}" stroke-width="2"/>`;});
+    let svg=[0,.5,1].map(f=>{const v=min+(max-min)*f;return `<line x1="45" x2="735" y1="${y(v)}" y2="${y(v)}" stroke="#E4E1D9"/><text x="40" y="${y(v)+4}" text-anchor="end">${v.toFixed(0)}</text>`;}).join('');
+    keys.forEach((key,j)=>{if(key==='histogram'){rows.forEach((r,i)=>{if(r[key]!=null)svg+=`<rect x="${x(i)-2}" y="${Math.min(y(0),y(r[key]))}" width="4" height="${Math.max(1,Math.abs(y(r[key])-y(0)))}" fill="${r[key]>=0?'#2B6E5B':'#A24B54'}"/>`;});}else svg+=`<polyline points="${rows.map((r,i)=>r[key]==null?'':`${x(i)},${y(r[key])}`).filter(Boolean).join(' ')}" fill="none" stroke="${colors[j]}" stroke-width="2"/>`;});
     [0,rows.length-1].forEach(i=>svg+=`<text x="${x(i)}" y="181" text-anchor="${i?'end':'start'}">${rows[i].date}</text>`);
-    svg += '<line data-index-guide x1="735" x2="735" y1="18" y2="158" stroke="#9da6ac" stroke-dasharray="3 4"/>';
+    svg += '<line data-index-guide x1="735" x2="735" y1="18" y2="158" stroke="#A8A49B" stroke-dasharray="3 4"/>';
     keys.forEach((key, index) => {
-      if (key !== 'histogram') svg += `<circle data-index-value="${key}" r="3.5" fill="${colors[index]}" stroke="#fff" stroke-width="1.5" visibility="hidden"/>`;
+      if (key !== 'histogram') svg += `<circle data-index-value="${key}" r="3.5" fill="${colors[index]}" stroke="#FDFCFA" stroke-width="1.5" visibility="hidden"/>`;
     });
     const step = 690 / Math.max(1, rows.length - 1);
     rows.forEach((row, index) => {
@@ -138,7 +138,7 @@
     const state=heatActive?'高檔轉弱防守':advice.multiplier<1?'趨勢防守中':repair?'低檔修復中':heat.hot||heat.raw?'過熱觀察中':'趨勢平穩';
     const action=advice.direction==='hold'?'維持目標':advice.direction==='decrease'?'建議降低目標':'建議提高目標';
     const actionText=advice.direction==='hold'?'目前目標已等於規則參考值。':advice.direction==='decrease'&&execution==='fastDown'?'向下直接到規則參考值；同一日線不重複採用。':`本次${advice.direction==='increase'?'增加':'降低'}最多 0.10，相隔至少 5 個交易日。`;
-    const notice=stale?'日線資料已超過 7 天，暫停採用建議。':cooldown?(daysSinceApplied===0?'同一日線已採用，暫停重複調整。':'距上次採用不足 5 個交易日，暫停本次調整。'):'採用只更新目標 Beta；持倉請到再平衡頁確認。';
+    const notice=stale?'日線資料已超過 7 天，暫停採用建議。':cooldown?(daysSinceApplied===0?'同一日線已採用，暫停重複調整。':'距上次採用不足 5 個交易日，暫停本次調整。'):'採用後只更新目標 Beta；實際持股調整請至再平衡頁確認。';
     const reasons=advice.reasons.length?advice.reasons.map(escape).join('；'):'目前未符合轉弱防守條件。';
     window.dispatchEvent(new CustomEvent('exposure-index-data',{detail:all}));
     renderLive();
@@ -156,21 +156,21 @@
       <p class="beta-note beta-trial-note">趨勢、高檔與低檔訊號已合併；兩種防守取較低上限。試行規則可能增加交易、錯過漲幅，歷史比較未證明一定更好。</p>
       <details id="betaSettingsDetails" class="beta-fold"><summary>設定與規則</summary>
         <div class="beta-settings-grid"><label>基準 Beta<input id="indexBaseline" type="number" min="0" max="5" step="0.1" value="${base}"></label><label>Beta 調整方式<select id="indexExecutionMode" aria-label="Beta 調整方式"><option value="gradual">雙向分段調整（預設）</option><option value="fastDown">確認後快降、分段回補（試行）</option></select></label><label>趨勢與修復策略<select id="indexPolicyModel"><option value="recovery">趨勢防守＋低檔轉強回補（試行）</option><option value="trend">MA60／MA200 趨勢版</option><option value="legacy">原始防守版</option></select></label><label class="heat-toggle"><input id="indexOverheatEnabled" type="checkbox" ${advice.overheatEnabled?'checked':''}>加入高檔轉弱防守（試行）</label></div>
-        <p class="beta-note">設定沿用此瀏覽器的選擇；更改設定不會直接改動目標或持倉。</p>
+        <p class="beta-note">設定只會保存在這台裝置的瀏覽器；更改設定不會直接改動目標或持股。</p>
         <details id="betaRulesDetails" class="beta-nested-fold"><summary>完整判斷規則與限制</summary>
           <h4>趨勢防守與低檔修復</h4><p>收盤低於 MA60 為 1 級，低於 MA200 為 2 級，低於 MA200 且 MA60 低於 5 日前為 3 級；近 252 筆最高收盤回檔達 20% 亦為 3 級。轉弱連續 2 日確認，改善連續 3 日逐級恢復，對應基準 Beta 的 100%／85%／65%／50%。</p>
           <p>低檔修復需最近 10 日 K 曾低於 30，且 K 高於 D 並上升、RSI 上升、MACD 柱連續兩日改善、收盤回到 MA20 之上，並未回檔達 20%，才暫時回補一級。低 KD 本身不加碼，回補不越過高檔防守上限。</p>
           ${ExposureOverheatUI.rules()}
           <h4>調整方式與原始策略</h4><p>分段模式雙向每次最多 0.10、相隔 5 個交易日；快降模式向下直接到規則參考值，可略過五日冷卻，向上仍每次最多 0.10、相隔 5 日。同一日線不重複採用。</p>
           <p>原始防守版：K &lt; D 且 K &lt; 50、RSI &lt; 45、DIF &lt; 0 且 MACD 柱 &lt; 0 各一分；低於 MA60 至少 2 級，近一年收盤回檔達 20% 為 3 級。同樣經 2 日轉弱與 3 日改善確認。</p>
-          <p>KD(9,3,3) 起始 50，RSI14 採 Wilder 平滑，MACD(12,26,9) 柱為 DIF−訊號、不乘 2。收盤建議優先使用永豐的收盤報價及當日高低點，歷史日線由證交所提供。資料超過 7 天停用。採用僅更改目標、不會下單；請檢查原形比例與可達 Beta。策略設定存在此瀏覽器，不包含於投組備份。</p>
+          <p>KD(9,3,3) 起始 50，RSI14 採 Wilder 平滑，MACD(12,26,9) 柱為 DIF−訊號、不乘 2。收盤建議優先使用永豐的收盤報價及當日高低點，歷史日線由證交所提供。資料超過 7 天停用。採用僅更改目標、不會下單；請檢查原型比例與可達 Beta。策略設定存在此瀏覽器，不包含於投組備份。</p>
         </details>
       </details>
       <details id="betaIndicatorsDetails" class="beta-fold"><summary>查看指標與判斷依據</summary>
         <div id="indexIndicatorReasons"></div>
         <div class="index-range"><button data-days="60">近 60 日</button><button data-days="120">近 120 日</button><button data-days="252">近一年</button></div>
         <p id="indexIndicatorDate" class="index-indicator-date"></p>
-        <div class="index-indicators"><section><h3>KD(9,3,3) <small id="indexKdReading"></small></h3><p id="indexKdRelation"></p>${chart(rows,['k','d'],['#638977','#b99561'],[0,100])}</section><section><h3>RSI(14) <small id="indexRsiReading"></small></h3><p>Wilder 平滑</p>${chart(rows,['rsi'],['#789281'],[0,100])}</section><section><h3>MACD(12,26,9)</h3><p id="indexMacdReading"></p>${chart(rows,['histogram','dif','signal'],['','#628a78','#b99561'])}</section></div>
+        <div class="index-indicators"><section><h3>KD(9,3,3) <small id="indexKdReading"></small></h3><p id="indexKdRelation"></p>${chart(rows,['k','d'],['#2B6E5B','#B89352'],[0,100])}</section><section><h3>RSI(14) <small id="indexRsiReading"></small></h3><p>Wilder 平滑</p>${chart(rows,['rsi'],['#2B6E5B'],[0,100])}</section><section><h3>MACD(12,26,9)</h3><p id="indexMacdReading"></p>${chart(rows,['histogram','dif','signal'],['','#2B6E5B','#B89352'])}</section></div>
         <div class="index-indicator-inspector"><label for="indexIndicatorCursor">查看日期</label><input id="indexIndicatorCursor" type="range" min="0" max="${rows.length-1}" value="${rows.length-1}" step="1"/><output id="indexIndicatorInspect" for="indexIndicatorCursor" aria-live="polite"></output></div>
       </details>`;
     $('betaHeatComparison').innerHTML=ExposureOverheatUI.comparison(execution);

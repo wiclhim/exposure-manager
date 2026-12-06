@@ -116,7 +116,7 @@
     el.textContent = message; el.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
   }
-  function categoryName(category) { return ({ lever: '槓桿', core: '原形', cash: '現金＋類現金' })[category] || '原形'; }
+  function categoryName(category) { return ({ lever: '槓桿', core: '原型', cash: '現金＋類現金' })[category] || '原型'; }
   function categoryClass(category) { return ['lever','core','cash'].includes(category) ? category : 'core'; }
   function manualPrice(h) { return Number(h.manualPrice ?? h.price ?? 0); }
   function quoteOf(h,now=Date.now()) {
@@ -209,7 +209,7 @@
     document.querySelectorAll('.page').forEach(node => node.classList.toggle('active', node.id === `page-${page}`));
     document.querySelectorAll('[data-page]').forEach(node => node.classList.toggle('active', node.dataset.page === page));
     const title = ({ overview:'總覽', holdings:'持股管理', rebalance:'再平衡', history:'歷史紀錄', settings:'系統設定' })[page];
-    const eye = ({ overview:'持倉、曝險與市場觀察', holdings:'管理持股與成本', rebalance:'確認配置與目標 Beta 的差距', history:'回顧資產與曝險快照', settings:'管理資金、持股與行情連線' })[page];
+    const eye = ({ overview:'持股、風險倍數與市場溫度', holdings:'管理持股與成本', rebalance:'確認配置與目標 Beta 的差距', history:'回顧資產與風險紀錄', settings:'管理資金、持股與行情連線' })[page];
     $('pageTitle').textContent = title; $('pageEyebrow').textContent = eye;
     if (page === 'holdings') renderHoldings();
     if (page === 'rebalance') renderRebalance();
@@ -229,7 +229,7 @@
     $('betaGapBadge').textContent = `${gap >= 0 ? '+' : ''}${gap.toFixed(2)} (${relativeGap})`;
     $('betaToleranceText').textContent = `± ${tol}%`;
     const low = t * (1 - tol / 100), high = t * (1 + tol / 100);
-    let status = '尚未建立持股資料', gapColor = 'var(--muted)';
+    let status = '尚未建立持股', gapColor = 'var(--muted)';
     if (p.total > 0) {
       if (p.beta > high) { status = '曝險高於目標區間，建議降低槓桿或增加現金'; gapColor = 'var(--accent)'; }
       else if (p.beta < low) { status = '曝險低於目標區間，請檢查是否需要增加風險資產'; gapColor = 'var(--gold)'; }
@@ -240,7 +240,7 @@
     const outside=p.beta<low||p.beta>high;
     $('betaOverviewAction').hidden=!needsSetup&&!outside;
     $('betaOverviewAction').dataset.goto=needsSetup?'settings':'rebalance';
-    $('betaOverviewAction').textContent=needsSetup?'開始設定 Beta／持股 →':'前往再平衡 →';
+    $('betaOverviewAction').textContent=needsSetup?'設定持股與 Beta':'前往再平衡';
     $('betaInRange').hidden=needsSetup||outside;
     const scaleMax=Math.max(2,Math.ceil(Math.max(p.beta,high)*2)/2);
     const position=value=>Math.max(0,Math.min(100,value/scaleMax*100));
@@ -277,7 +277,7 @@
     const leverPct = p.lever / total * 100, corePct = p.core / total * 100, cashPct = p.cash / total * 100;
     const investedPct = (p.lever + p.core) / total * 100;
     $('allocationDonut').style.background = `linear-gradient(90deg,var(--lever-color) 0 ${leverPct}%,var(--core-color) ${leverPct}% ${leverPct + corePct}%,var(--cash-color) ${leverPct + corePct}% 100%)`;
-    $('allocationDonut').setAttribute('aria-label',`資產配置：槓桿 ${pct(leverPct)}、原形 ${pct(corePct)}、現金與類現金 ${pct(cashPct)}`);
+    $('allocationDonut').setAttribute('aria-label',`資產配置：槓桿 ${pct(leverPct)}、原型 ${pct(corePct)}、現金與類現金 ${pct(cashPct)}`);
     $('allocationCenter').textContent = pct(investedPct);
     $('leverPct').textContent = `${pct(leverPct)} · 目標 ${pct(state.settings.target.lever)}`;
     $('corePct').textContent = `${pct(corePct)} · 目標 ${pct(state.settings.target.core)}`;
@@ -287,7 +287,7 @@
     const holdings=state.holdings.filter(h=>h.symbol);
     const visible=holdings.filter(h=>`${h.symbol} ${holdingName(h,'')}`.toLowerCase().includes(search)).sort((a,b)=>marketValue(b)-marketValue(a));
     $('overviewHoldingsCount').textContent=search?`顯示 ${visible.length} / ${holdings.length} 檔`:`共 ${holdings.length} 檔持股`;
-    if (!visible.length) body.innerHTML = `<tr><td colspan="9" class="empty-cell">${search?'找不到符合的持股。':'尚未新增持股，請至「設定 → 持股」輸入資料。'}</td></tr>`;
+    if (!visible.length) body.innerHTML = `<tr><td colspan="9" class="empty-cell">${search?'找不到符合的持股。':'尚未新增持股，可點右上角「＋ 新增持股」或到「設定 → 持股」輸入。'}</td></tr>`;
     else body.innerHTML = visible.map(h => {
       const price=priceOf(h),high=holdingHighOf(h.symbol),gain=MarketQuotes.gainToHigh(price,high?.highPrice);
       const cost=costOf(h),pnl=holdingPnl(h);
@@ -310,7 +310,7 @@
     if (price && high) {
       const distance = (price / high - 1) * 100;
       $('marketDistance').textContent = `${distance.toFixed(2)}%`;
-      $('marketDistance').style.color = distance <= -20 ? '#9e3b43' : distance <= -10 ? '#9b7b48' : '#286d59';
+      $('marketDistance').style.color = distance <= -20 ? 'var(--accent)' : distance <= -10 ? 'var(--gold)' : 'var(--green)';
       $('marketZone').textContent = distance <= -20 ? '股災觀察區間' : distance <= -10 ? '觀察區間' : '正常區間';
       $('marketPrice').textContent = money2(price); $('marketHigh').textContent = money2(high); $('marketHighDate').textContent = `高點日期 ${h.highDate || '—'}`;
       $('marketQuoteTime').textContent = q ? fmtTime(q.quoteTime || q.lastUpdated) : '尚無報價';
@@ -359,11 +359,11 @@
   function renderHoldings() {
     const p = getPortfolio();
     $('cashBalanceInput').value = Number(state.cash || 0);
-    $('holdingMiniStats').innerHTML = `<div class="mini-stat"><span>總資產</span><strong>${money(p.total)}</strong></div><div class="mini-stat"><span>持倉標的</span><strong>${state.holdings.length}</strong></div><div class="mini-stat"><span>目前 Beta</span><strong>${betaFmt(p.beta)}</strong></div><div class="mini-stat"><span>現金餘額</span><strong>${money(state.cash)}</strong></div>`;
+    $('holdingMiniStats').innerHTML = `<div class="mini-stat"><span>總資產</span><strong>${money(p.total)}</strong></div><div class="mini-stat"><span>持股標的</span><strong>${state.holdings.length}</strong></div><div class="mini-stat"><span>目前 Beta</span><strong>${betaFmt(p.beta)}</strong></div><div class="mini-stat"><span>現金餘額</span><strong>${money(state.cash)}</strong></div>`;
     const term = ($('holdingSearch').value || '').trim().toLowerCase();
     const rows = state.holdings.filter(h => `${h.symbol} ${h.name}`.toLowerCase().includes(term));
     const body = $('holdingsBody');
-    if (!rows.length) { body.innerHTML = `<tr><td colspan="9" class="empty-cell">${state.holdings.length ? '找不到符合的標的。' : '尚未建立持倉，請按右上角新增持股。'}</td></tr>`; return; }
+    if (!rows.length) { body.innerHTML = `<tr><td colspan="9" class="empty-cell">${state.holdings.length ? '找不到符合的標的。' : '尚未建立持股，請按右上角新增持股。'}</td></tr>`; return; }
     body.innerHTML = rows.map(h => {
       const q = quoteOf(h);
       const qError = state.quoteCache[h.symbol]?.error;
@@ -398,7 +398,7 @@
         entries.push({ id:h.id, symbol:h.symbol, name:h.name, category, current, target, delta, price:h.isCashBalance ? 0 : priceOf(h), quantity:h.isCashBalance ? 0 : (h.quantity || 0), beta:Number(h.beta||0), isCashBalance:Boolean(h.isCashBalance) });
       });
     }
-    for (const m of missing) entries.push({ id:`missing-${m.category}`, symbol:'待指定標的', name:`${categoryName(m.category)}目標尚無持倉`, category:m.category, current:0, target:m.value, delta:m.value, price:0, beta:0, missing:true });
+    for (const m of missing) entries.push({ id:`missing-${m.category}`, symbol:'待指定標的', name:`${categoryName(m.category)}目標尚無持股`, category:m.category, current:0, target:m.value, delta:m.value, price:0, beta:0, missing:true });
     const buy = entries.filter(x=>x.delta>1).reduce((s,x)=>s+x.delta,0);
     const sell = entries.filter(x=>x.delta< -1).reduce((s,x)=>s+Math.abs(x.delta),0);
     const tradeTotal = (buy+sell)/2;
@@ -416,7 +416,7 @@
     renderFamiliarRebalance();
     return;
     const plan = calculateRebalance(), p = plan.p, t = state.settings.targetBeta, tol = state.settings.tolerance;
-    $('rebalanceSummary').innerHTML = `<div class="summary-card"><span>目前整體 Beta</span><strong>${betaFmt(p.beta)}</strong><small>目標 ${betaFmt(t)} · 容許 ±${tol}%</small></div><div class="summary-card"><span>預估目標配置 Beta</span><strong>${betaFmt(plan.targetBeta)}</strong><small>依各持倉 Beta 加權估計</small></div><div class="summary-card"><span>預計調整金額</span><strong>${money(plan.tradeTotal)}</strong><small>買進／賣出金額合計的一半</small></div><div class="summary-card"><span>持倉可分配資產</span><strong>${money(p.total)}</strong><small>現金與證券市值合計</small></div>`;
+    $('rebalanceSummary').innerHTML = `<div class="summary-card"><span>目前整體 Beta</span><strong>${betaFmt(p.beta)}</strong><small>目標 ${betaFmt(t)} · 容許 ±${tol}%</small></div><div class="summary-card"><span>預估目標配置 Beta</span><strong>${betaFmt(plan.targetBeta)}</strong><small>依各持股 Beta 加權估計</small></div><div class="summary-card"><span>預計調整金額</span><strong>${money(plan.tradeTotal)}</strong><small>買進／賣出金額合計的一半</small></div><div class="summary-card"><span>持股可分配資產</span><strong>${money(p.total)}</strong><small>現金與證券市值合計</small></div>`;
     const compare = $('allocationCompare');
     compare.innerHTML = ['lever','core','cash'].map(cat => {
       const current = p.total ? p.categories[cat]/p.total*100 : 0;
@@ -424,7 +424,7 @@
       return `<div class="compare-row"><div class="compare-label"><i class="legend-swatch ${cat}"></i>${categoryName(cat)}</div><div class="compare-bars"><div class="compare-bar"><span style="width:${Math.max(0,Math.min(100,current))}%;background:${cat==='lever'?'#6781ed':cat==='core'?'#3dbb98':'#c5cfdb'}"></span></div><div class="compare-bar"><span style="width:${Math.max(0,Math.min(100,target))}%;background:#d4dbe6"></span></div></div><div class="compare-values">${current.toFixed(1)}% <small>→ ${target}%</small></div></div>`;
     }).join('');
     const body = $('rebalanceBody');
-    if (!p.total) { body.innerHTML = '<tr><td colspan="6" class="empty-cell">請先新增證券持倉或設定現金餘額，再產生再平衡建議。</td></tr>'; }
+    if (!p.total) { body.innerHTML = '<tr><td colspan="6" class="empty-cell">請先新增證券持股或設定現金餘額，再產生再平衡建議。</td></tr>'; }
     else {
       body.innerHTML = plan.entries.map(e => {
         const qty = e.price > 0 ? Math.abs(e.delta/e.price) : 0;
@@ -436,14 +436,14 @@
       }).join('');
     }
     const missingText = plan.missing.length ? `；尚有 ${plan.missing.map(x=>categoryName(x.category)).join('、')} 的目標配置尚未指定標的` : '';
-    $('rebalanceFoot').textContent = `預估買進 ${money(plan.buy)}，賣出 ${money(plan.sell)}${missingText}。系統以目前報價及持倉市值估算，請勿直接視為下單指令。`;
+    $('rebalanceFoot').textContent = `預估買進 ${money(plan.buy)}，賣出 ${money(plan.sell)}${missingText}。系統以目前報價及持股市值估算，請勿直接視為下單指令。`;
     const low=t*(1-tol/100),high=t*(1+tol/100);
-    $('planStatusPill').textContent = !p.total ? '等待持倉' : (p.beta<low?'曝險不足':p.beta>high?'曝險偏高':'目標區間內');
+    $('planStatusPill').textContent = !p.total ? '等待持股' : (p.beta<low?'曝險不足':p.beta>high?'曝險偏高':'目標區間內');
   }
   function renderHistory() {
     const list = [...state.history].sort((a,b)=>b.date.localeCompare(a.date));
     $('historySummary').innerHTML = `<div class="summary-card"><span>快照筆數</span><strong>${list.length}</strong><small>已保存日期</small></div><div class="summary-card"><span>最近資產總值</span><strong>${list.length?money(list[0].total):'—'}</strong><small>${list[0]?.date || '尚無紀錄'}</small></div><div class="summary-card"><span>最近整體 Beta</span><strong>${list.length?betaFmt(list[0].beta):'—'}</strong><small>收盤後可儲存一次</small></div>`;
-    $('historyBody').innerHTML = list.length ? list.map(x=>`<tr><td>${escapeHtml(x.date)}</td><td class="right">${money(x.total)}</td><td class="right">${betaFmt(x.beta)}</td><td class="right">${pct(x.leverPct)}</td><td class="right">${pct(x.corePct)}</td><td class="right">${pct(x.cashPct)}</td><td><button class="table-action danger" data-delete-history="${escapeHtml(x.date)}">刪除</button></td></tr>`).join('') : '<tr><td colspan="7" class="empty-cell">尚無歷史快照。每日收盤後可按「儲存今日紀錄」。</td></tr>';
+    $('historyBody').innerHTML = list.length ? list.map(x=>`<tr><td>${escapeHtml(x.date)}</td><td class="right">${money(x.total)}</td><td class="right">${betaFmt(x.beta)}</td><td class="right">${pct(x.leverPct)}</td><td class="right">${pct(x.corePct)}</td><td class="right">${pct(x.cashPct)}</td><td><button class="table-action danger" data-delete-history="${escapeHtml(x.date)}">刪除</button></td></tr>`).join('') : '<tr><td colspan="7" class="empty-cell">還沒有歷史紀錄，收盤後可按「儲存今日紀錄」。</td></tr>';
   }
   function renderSettings() {
     renderFamiliarSettings();
@@ -459,20 +459,20 @@
   function updateTargetTotal() {
     const total = Number($('targetLever').value||0)+Number($('targetCore').value||0)+Number($('targetCash').value||0);
     $('targetAllocationTotal').textContent = `${total}%`;
-    $('targetAllocationTotal').style.color = total === 100 ? '#14966d' : '#c85f5f';
+    $('targetAllocationTotal').style.color = total === 100 ? 'var(--green)' : 'var(--accent)';
     $('allocationValidation').textContent = total === 100 ? '目標配置合計正確。' : '三項比例合計必須為 100%。';
   }
   function updateApiStatusUi() {
     const ready = shioajiStatus.startsWith('已連線');
     const delayed = ready && shioajiQuoteDelayed;
-    const status = shioajiStatus || '請按 ⟳ 連線永豐行情';
+    const status = shioajiStatus || '點右側重新整理連線行情';
     $('marketStatusText').textContent = status;
     $('shioajiModeText').textContent = status;
-    $('sideStatusText').textContent = '永豐 Shioaji · ' + quoteConnectionName(quoteOrigin());
-    $('sideStatusSub').textContent = '市場水位每 20 秒推播 · 持倉每 60 秒推播';
+    $('sideStatusText').textContent = '即時行情 · ' + quoteConnectionName(quoteOrigin());
+    $('sideStatusSub').textContent = '市場每 20 秒、持股每 60 秒自動更新';
     $('providerState').textContent = delayed ? '報價延遲' : ready ? '已連線' : '等待行情服務';
     $('checkApiBtn').textContent = '重新連線永豐';
-    $('pairNgrokBtn').textContent = ngrokToken ? '重新配對 ngrok' : '啟用 ngrok 預設';
+    $('pairNgrokBtn').textContent = ngrokToken ? '重新配對 ngrok' : '啟用 ngrok 遠端連線';
     $('ngrokPairHint').textContent = ngrokToken
       ? '這台裝置已設定 ngrok 為預設。若連線中斷，網站會嘗試備用連線。'
       : '首次配對時，手機先連上 Tailscale，電腦可用本機行情服務。完成後用 4G 開網站即可。';
@@ -762,7 +762,7 @@
     };
     source.onerror = () => {
       if (marketStream !== source) return;
-      shioajiStatus = origin === SHIOAJI_NGROK ? 'ngrok 推播中斷 · 正在重新連線' : '永豐即時推播暫停 · 等待重連';
+      shioajiStatus = origin === SHIOAJI_NGROK ? 'ngrok 連線中斷 · 正在重新連線' : '即時行情暫停 · 等待重連';
       $('footerUpdated').textContent = shioajiStatus;
       updateApiStatusUi();
       if (origin === SHIOAJI_NGROK) scheduleQuoteReconnect();
@@ -901,15 +901,15 @@
     if(!Number.isFinite(cost)||cost<0){notify('平均成本請填非負數，或留白');return;}
     const asset={id:id||uid(),symbol,name:$('assetName').value.trim()||symbol,category:$('assetCategory').value,beta:Number($('assetBeta').value),quantity:Number($('assetQuantity').value),cost:cost>0?cost:null,manualPrice:Number($('assetPrice').value),quote:previous?.symbol===symbol?previous.quote:state.quoteCache[symbol]||null};
     if(id)state.holdings=state.holdings.map(x=>x.id===id?asset:x); else state.holdings.push(asset);
-    persist(); closeModal('holdingModal'); renderAll(); if(currentPage==='holdings')renderHoldings(); notify('持倉資料已儲存'); void refreshQuotes();
+    persist(); closeModal('holdingModal'); renderAll(); if(currentPage==='holdings')renderHoldings(); notify('持股資料已儲存'); void refreshQuotes();
   }
   function deleteHolding(id) {
     const h=state.holdings.find(x=>x.id===id); if(!h)return;
     if(!confirm(`確定刪除 ${h.symbol} ${h.name||''}？`))return;
-    state.holdings=state.holdings.filter(x=>x.id!==id); persist(); renderAll(); renderHoldings(); closeModal('holdingModal'); notify('持倉已刪除');
+    state.holdings=state.holdings.filter(x=>x.id!==id); persist(); renderAll(); renderHoldings(); closeModal('holdingModal'); notify('持股已刪除');
   }
   function openSwapModal() {
-    if(!state.holdings.length){notify('請先新增至少一筆持倉，再使用標的互換。');return;}
+    if(!state.holdings.length){notify('請先新增至少一筆持股，再使用標的互換。');return;}
     $('swapFrom').innerHTML=state.holdings.map(h=>`<option value="${h.id}">${escapeHtml(h.symbol)}｜${escapeHtml(holdingName(h))}（${money(marketValue(h))}）</option>`).join('');
     const h=state.holdings[0]; $('swapSymbol').value=''; $('swapName').value=''; $('swapBeta').value=Number(h.beta||1); $('swapPrice').value='0';
     $('swapPreview').innerHTML='<span>輸入新標的代號、Beta 與價格後，這裡會顯示互換結果。</span>';
@@ -929,7 +929,7 @@
   function updateSwapPreview() {
     const x=swapNumbers(); if(!x)return;
     if(!x.newPrice || !Number.isFinite(x.newValue) || !Number.isFinite(x.qty)) { $('swapPreview').innerHTML='<span>請輸入大於 0 的新標的價格，並確認新 Beta 不為 0（保留 Beta 曝險模式）。</span>'; return; }
-    $('swapPreview').innerHTML=`<div>原持倉：<strong>${escapeHtml(x.from.symbol)}</strong> · 市值 ${money(x.oldValue)} · Beta ${betaFmt(x.oldBeta)}</div><div>新標的：<strong>${escapeHtml($('swapSymbol').value.trim().toUpperCase()||'—')}</strong> · 預估換入市值 ${money(x.newValue)} · Beta ${betaFmt(x.newBeta)}</div><div>預估換入數量：<strong>${number(x.qty)}</strong> 股</div><div>現金差額（原市值－新換入市值）：<strong style="color:${x.cashDifference>=0?'#14966d':'#c86b6b'}">${x.cashDifference>=0?'+':''}${money(x.cashDifference)}</strong></div>`;
+    $('swapPreview').innerHTML=`<div>原持股：<strong>${escapeHtml(x.from.symbol)}</strong> · 市值 ${money(x.oldValue)} · Beta ${betaFmt(x.oldBeta)}</div><div>新標的：<strong>${escapeHtml($('swapSymbol').value.trim().toUpperCase()||'—')}</strong> · 預估換入市值 ${money(x.newValue)} · Beta ${betaFmt(x.newBeta)}</div><div>預估換入數量：<strong>${number(x.qty)}</strong> 股</div><div>現金差額（原市值－新換入市值）：<strong style="color:${x.cashDifference>=0?'var(--green)':'var(--accent)'}">${x.cashDifference>=0?'+':''}${money(x.cashDifference)}</strong></div>`;
     const cachedQuote = state.quoteCache[$('swapSymbol').value.trim().toUpperCase()];
     const usesCachedQuote = cachedQuote && Math.abs(Number(cachedQuote.price || 0) - x.newPrice) < 0.005;
     $('swapQuoteStamp').textContent = usesCachedQuote ? `計算採用報價 ${money2(x.newPrice)} · ${fmtTime(cachedQuote.quoteTime || cachedQuote.lastUpdated)} · ${cachedQuote.source || '既有報價'}` : `計算採用手動價格 ${money2(x.newPrice)}`;
@@ -953,7 +953,7 @@
       const newHolding={...x.from,symbol,name:newName,beta:x.newBeta,quantity:x.qty,cost:x.qty>0?x.newPrice:null,manualPrice:x.newPrice,quote:state.quoteCache[symbol]||null};
       state.holdings=state.holdings.map(h=>h.id===x.from.id?newHolding:h);
     }
-    persist(); closeModal('swapModal'); renderAll(); notify(`已將 ${x.from.symbol} 替換為 ${symbol}（僅更新模型持倉）`); void refreshQuotes();
+    persist(); closeModal('swapModal'); renderAll(); notify(`已將 ${x.from.symbol} 替換為 ${symbol}（僅更新模型持股）`); void refreshQuotes();
   }
   function estimateBeta() {
     const symbol = MarketQuotes.symbol($('assetSymbol').value);
@@ -996,7 +996,7 @@
     csvDownload(`exposure-manager-holdings-${today()}.csv`,rows);
   }
   function exportHistory() {
-    const rows=[['日期','總資產','整體Beta','槓桿比例%','原形比例%','現金比例%'],...state.history.sort((a,b)=>a.date.localeCompare(b.date)).map(x=>[x.date,x.total,x.beta,x.leverPct,x.corePct,x.cashPct])];
+    const rows=[['日期','總資產','整體Beta','槓桿比例%','原型比例%','現金比例%'],...state.history.sort((a,b)=>a.date.localeCompare(b.date)).map(x=>[x.date,x.total,x.beta,x.leverPct,x.corePct,x.cashPct])];
     csvDownload(`exposure-manager-history-${today()}.csv`,rows);
   }
   function backupData() {
@@ -1013,7 +1013,7 @@
         for(const key of ['beta','cost','manualPrice'])if(holding[key]!=null&&(!Number.isFinite(Number(holding[key]))||(key!=='beta'&&Number(holding[key])<0)))throw new Error('備份持股數值不正確');
       }
       const normalized=normalizeStateShape(data);
-      if(!confirm('匯入資料會覆蓋目前持倉與設定；歷史依日期合併，同一天以備份為準。確定繼續？'))return;
+      if(!confirm('匯入資料會覆蓋目前持股與設定；歷史依日期合併，同一天以備份為準。確定繼續？'))return;
       const mergedHistory=new Map(normalizeStateShape(state).history.map(row=>[row.date,row]));
       normalized.history.forEach(row=>mergedHistory.set(row.date,row));
       const indexHistory = IndexRisk.mergeDailyBars(state.indexHistory, data.indexHistory);
@@ -1090,7 +1090,7 @@
     $('clearHistoryBtn').addEventListener('click',()=>{if(confirm('確定清除所有歷史快照？建議先匯出 CSV。')){state.history=[];persist();renderHistory();notify('歷史紀錄已清除');}});
     $('backupBtn').addEventListener('click',backupData);$('restoreInput').addEventListener('change',e=>{if(e.target.files?.[0])restoreData(e.target.files[0]);e.target.value='';});
     $('resetAllBtn').addEventListener('click',()=>{
-      if (!confirm('確定清空全部持倉、設定與歷史紀錄？此操作無法復原，建議先下載備份。')) return;
+      if (!confirm('確定清空全部持股、設定與歷史紀錄？此操作無法復原，建議先下載備份。')) return;
       state=clone(defaults);resetPortfolioRuntime();persist();renderAll();renderSettings();
       if(shioajiEnabled)void refreshQuotes();
       window.dispatchEvent(new Event('exposure-market-history-changed'));
@@ -1104,7 +1104,7 @@
   // Add a cash-balance editor to the holdings workspace.
   function initCashEditor() {
     const page=$('page-holdings');
-    const strip=document.createElement('div');strip.className='cash-input-strip';strip.innerHTML='<div><strong>現金餘額</strong><small>與證券持倉合併計入總資產</small></div><div class="cash-input-control"><span>NT$</span><input id="cashBalanceInput" type="number" min="0" step="1" value="0"><button class="secondary-button small" id="saveCashBalanceBtn">更新現金</button></div>';
+    const strip=document.createElement('div');strip.className='cash-input-strip';strip.innerHTML='<div><strong>現金餘額</strong><small>與證券持股合併計入總資產</small></div><div class="cash-input-control"><span>NT$</span><input id="cashBalanceInput" type="number" min="0" step="1" value="0"><button class="secondary-button small" id="saveCashBalanceBtn">更新現金</button></div>';
     page.insertBefore(strip,page.children[1]);
     $('cashBalanceInput').value=Number(state.cash||0);
     $('saveCashBalanceBtn').addEventListener('click',saveCash);
@@ -1272,7 +1272,7 @@
     const groups=[...root.querySelectorAll('.rb-group')];
     groups.forEach(group=>{
       const title=group.querySelector('h2'), label=title.textContent;
-      const category=label.startsWith('槓桿')?'lever':label.startsWith('原形')?'core':'cash';
+      const category=label.startsWith('槓桿')?'lever':label.startsWith('原型')?'core':'cash';
       group.classList.add(`rb-category-${category}`);
       const rows=plan.rows.filter(row=>row.h.category===category);
       const before=rows.reduce((sum,row)=>sum+row.before*row.price,0),after=rows.reduce((sum,row)=>sum+(row.before+row.delta)*row.price,0);
@@ -1361,14 +1361,14 @@
     $('settingTolerance').value=state.settings.tolerance;
     $('targetLever').value=t.lever;$('targetCore').value=t.core;$('targetCash').value=t.cash;
     const achievable = ['lever','core'].reduce((sum,cat)=>sum+t[cat]/100*groupWeights(cat).reduce((s,x)=>s+x.weight*Number(x.h.beta||0),0),0);
-    $('familiarSummary').textContent = `即時試算配置　槓桿 ${pct(t.lever)} ／ 原形 ${pct(t.core)} ／ 現金 ${pct(t.cash)}　· 可達 Beta ${betaFmt(achievable)}`;
-    $('familiarValidation').textContent = state.settings.allocationMode==='beta' && Math.abs(achievable-state.settings.targetBeta)>.005 ? '目前標的與原形比例無法達成目標 Beta，請調整曝險倍數、原形比例或目標 Beta。' : '變更會自動儲存在目前瀏覽器。';
+    $('familiarSummary').textContent = `即時試算配置　槓桿 ${pct(t.lever)} ／ 原型 ${pct(t.core)} ／ 現金 ${pct(t.cash)}　· 可達 Beta ${betaFmt(achievable)}`;
+    $('familiarValidation').textContent = state.settings.allocationMode==='beta' && Math.abs(achievable-state.settings.targetBeta)>.005 ? '目前標的與原型比例無法達成目標 Beta，請調整曝險倍數、原型比例或目標 Beta。' : '變更會自動儲存在這台裝置的瀏覽器。';
   }
   function familiarField(label,key,value,step='1',max='') {
     return `<label>${label}<input type="number" min="0" ${max ? `max="${max}"` : ''} step="${step}" data-setting="${key}" value="${Number(value||0)}"></label>`;
   }
   function familiarHoldings(category) {
-    const title = category==='lever'?'槓桿':category==='core'?'原形':'類現金';
+    const title = category==='lever'?'槓桿':category==='core'?'原型':'類現金';
     const rows = state.holdings.filter(h=>h.category===category);
     const custom = category==='cash' ? state.settings.cashMode==='custom' : state.settings.distribution?.[category]==='custom';
     return `<article class="panel familiar-group"><div class="panel-top"><h2>${title} <small>${rows.length} 筆標的</small></h2></div><div class="familiar-switch"><span>個股佔比分配方式</span><button data-distribution="${category}:auto" aria-pressed="${!custom}">自動分配</button><button data-distribution="${category}:custom" aria-pressed="${custom}">自訂個股佔比</button></div>${rows.map((h,i)=>`<div class="familiar-holding" data-holding="${escapeHtml(h.id)}"><div class="panel-top"><strong>${title} ${i+1} ${escapeHtml(h.name!==h.symbol?h.name||'':'')}</strong><button class="text-button danger-text" data-remove-familiar="${escapeHtml(h.id)}">移除</button></div><div class="familiar-fields"><label>代號<input data-holding-field="symbol" value="${escapeHtml(h.symbol)}" maxlength="12" placeholder="例如 0050"></label><label>股數<input data-holding-field="quantity" type="number" min="0" step="1" value="${Number(h.quantity||0)}"></label><label>每股平均成本（選填）<input data-holding-field="cost" type="number" min="0" step="any" value="${costOf(h)??''}" placeholder="可留白"></label>${category==='lever'?`<label>曝險倍數<input data-holding-field="beta" type="number" min="0" max="10" step="0.1" value="${Number(h.beta??2)}"></label>`:''}${custom?`<label>個股佔比 %<input data-holding-field="targetWeight" type="number" min="0" max="100" value="${Number(h.targetWeight??100/Math.max(1,rows.length))}"></label>`:''}</div><div class="helper-text">目前價格 ${priceOf(h)?money2(priceOf(h)):'等待報價'} · 市值 ${money(marketValue(h))}</div><details><summary>手動價格與進階資料</summary><div class="familiar-fields"><label>手動價格（新台幣）<input data-holding-field="manualPrice" type="number" min="0" step="0.01" value="${Number(h.manualPrice||0)}"></label><label>Beta<input data-holding-field="beta" type="number" step="0.1" value="${Number(h.beta||0)}"></label></div></details></div>`).join('')}<button class="secondary-button" data-add-familiar="${category}">新增${title}${category==='cash'?'標的':''}</button></article>`;
@@ -1388,7 +1388,7 @@
     let html='';
     if(settingsSection==='cash') html=`<article class="panel familiar-group"><h2>現金</h2><div class="familiar-fx">USD/TWD 匯率 <strong>${state.usdTwd?Number(state.usdTwd).toFixed(4):'尚未更新'}</strong><button class="text-button" data-refresh-fx>更新匯率</button><small>${escapeHtml(state.fxDate||'可手動填寫匯率')}</small></div><fieldset class="cash-reasons"><legend>本次現金變動原因</legend>${[['cost','手續費 / 交易成本'],['flow','新資金投入 / 提領'],['correction','資料修正']].map(([value,label])=>`<label><input type="radio" name="cashReason" value="${value}" ${(state.cashReason||'flow')===value?'checked':''}>${label}</label>`).join('')}</fieldset><div class="familiar-fields">${familiarField('新台幣 TWD（目前餘額）','cash',state.cash)}${familiarField('美金 USD（目前餘額）','cashUsd',state.cashUsd,'0.01')}${familiarField('USD/TWD 匯率','usdTwd',state.usdTwd,'0.0001')}</div><p class="field-note">美金以此匯率換算新台幣。現金合計 ${money(getPortfolio().cashBalance)}。直接修改上方數字是設定目前餘額；記錄手續費或提領請使用下方變動金額。異動會包含於完整備份。</p>${cashAdjustmentEditor()}</article><article class="panel familiar-group"><h2>類現金配置方式</h2><div class="familiar-switch"><button data-cash-mode="auto" aria-pressed="${state.settings.cashMode!=='custom'}">自動配置</button><button data-cash-mode="custom" aria-pressed="${state.settings.cashMode==='custom'}">自訂比例</button></div>${familiarField('現金部位內的真實現金比例 %','realCashPct',state.settings.realCashPct??10,'1','100')}<p class="field-note">此比例只分配現金部位，不代表占總資產的比例。類現金 ETF 有價格波動。</p></article>${familiarHoldings('cash')}`;
     if(settingsSection==='holdings') html=familiarHoldings('lever')+familiarHoldings('core');
-    if(settingsSection==='beta') html=`<article class="panel familiar-group"><h2>Beta 與再平衡設定</h2><div class="familiar-step"><label>目標 Beta <small>每次 ±0.1</small></label><button data-step="targetBeta:-0.1" aria-label="目標 Beta 減少 0.1">−</button><input aria-label="目標 Beta" type="number" min="0" max="5" step="0.1" data-setting="targetBeta" value="${state.settings.targetBeta}"><button data-step="targetBeta:0.1" aria-label="目標 Beta 增加 0.1">＋</button></div><div class="familiar-step"><label>再平衡容忍度 <small>每次 ±1%</small></label><button data-step="tolerance:-1" aria-label="再平衡容忍度減少 1%">−</button><input aria-label="再平衡容忍度百分比" type="number" min="0" max="50" step="1" data-setting="tolerance" value="${state.settings.tolerance}"><button data-step="tolerance:1" aria-label="再平衡容忍度增加 1%">＋</button></div><p class="field-note">Beta 是目標，持股是工具，現金是結果；超出容忍區間時會提醒再平衡。</p><div class="familiar-step"><label>原形目標比例 <small>每次 ±5%</small></label><button data-step="coreTarget:-5" aria-label="原形目標比例減少 5%">−</button><input aria-label="原形目標比例百分比" type="number" min="0" max="100" step="5" data-setting="coreTarget" value="${state.settings.coreTarget??state.settings.target.core}"><button data-step="coreTarget:5" aria-label="原形目標比例增加 5%">＋</button></div><p class="field-note">依原形比例與槓桿標的的加權曝險倍數推算槓桿配置，剩餘為現金。</p>${state.settings.allocationMode!=='beta'?'<p class="migration-note">目前保留你原有的三類目標比例。修改 Beta／原形參數，或按下方按鈕，即切換為 Beta 自動試算。</p><button class="secondary-button" data-enable-model>使用 Beta 自動試算</button>':''}</article>`;
+    if(settingsSection==='beta') html=`<article class="panel familiar-group"><h2>Beta 與再平衡設定</h2><div class="familiar-step"><label>目標 Beta <small>每次 ±0.1</small></label><button data-step="targetBeta:-0.1" aria-label="目標 Beta 減少 0.1">−</button><input aria-label="目標 Beta" type="number" min="0" max="5" step="0.1" data-setting="targetBeta" value="${state.settings.targetBeta}"><button data-step="targetBeta:0.1" aria-label="目標 Beta 增加 0.1">＋</button></div><div class="familiar-step"><label>再平衡容忍度 <small>每次 ±1%</small></label><button data-step="tolerance:-1" aria-label="再平衡容忍度減少 1%">−</button><input aria-label="再平衡容忍度百分比" type="number" min="0" max="50" step="1" data-setting="tolerance" value="${state.settings.tolerance}"><button data-step="tolerance:1" aria-label="再平衡容忍度增加 1%">＋</button></div><p class="field-note">Beta 是目標，持股是工具，現金是結果；超出容忍區間時會提醒再平衡。</p><div class="familiar-step"><label>原型目標比例 <small>每次 ±5%</small></label><button data-step="coreTarget:-5" aria-label="原型目標比例減少 5%">−</button><input aria-label="原型目標比例百分比" type="number" min="0" max="100" step="5" data-setting="coreTarget" value="${state.settings.coreTarget??state.settings.target.core}"><button data-step="coreTarget:5" aria-label="原型目標比例增加 5%">＋</button></div><p class="field-note">依原型比例與槓桿標的的加權曝險倍數推算槓桿配置，剩餘為現金。</p>${state.settings.allocationMode!=='beta'?'<p class="migration-note">目前保留你原有的三類目標比例。修改 Beta／原型參數，或按下方按鈕，即切換為 Beta 自動試算。</p><button class="secondary-button" data-enable-model>使用 Beta 自動試算</button>':''}</article>`;
     $('familiarContent').innerHTML=html;
     renderFamiliarSummary();
     refreshFamiliarHoldingValues();
@@ -1436,7 +1436,7 @@
     const backupCard=grid.querySelector('.wide-card');
     page.insertBefore(backupCard,details);
     backupCard.querySelector('h2').textContent='資料備份';
-    $('backupBtn').textContent='匯出完整備份';
+    $('backupBtn').textContent='下載備份檔案';
     $('saveSettingsBtn').textContent='儲存進階設定';
     // Existing portfolio values and explicit target allocations stay intact on migration.
     if(state.settings.coreTarget==null) state.settings.coreTarget=Number(state.settings.target.core||0);

@@ -88,7 +88,7 @@
   window.addEventListener('beforeinstallprompt', event => {
     event.preventDefault();
     installPrompt = event;
-    button.textContent = '安裝桌面 App';
+    button.textContent = '安裝到桌面';
   });
   window.addEventListener('appinstalled', () => { installPrompt = null; strip.hidden = true; });
   document.getElementById('closeInstallHelp').addEventListener('click', () => help.close());

@@ -13,7 +13,7 @@ function renderSummary(){
  const liveVix = vixQuote?.price > 0 && (!vixClose || vixQuote.date > vixClose.date);
  const vixValue = liveVix ? vixQuote.price : vixClose?.close;
  const vixStatus = liveVix ? vixQuote.time + ' · 永豐' : vixClose ? vixClose.date + ' · 期交所收盤' : '等待行情';
- const color=distance==null?'#64717b':distance<=-20?'#9e3b43':distance<=-10?'#9b7b48':'#286d59';
+ const color=distance==null?'#5F5C56':distance<=-20?'#8F343E':distance<=-10?'#8A6525':'#2B6E5B';
  document.getElementById('indexPriceSummary').innerHTML=`<div><div class="market-stat-label">距近一年最高收盤</div><div class="market-distance" style="color:${color}">${distance==null?'—':distance.toFixed(2)+'%'}</div><div class="market-state">${zone}</div></div><div class="market-price-box"><span>${quote?'目前指數':'最新收盤指數'}</span><strong>${price?fmt(price):'—'}<small>點</small></strong><small>${quote?esc(quote.time):esc(last?.date||'等待報價')}</small></div>`;
  document.getElementById('indexPriceHigh').innerHTML=`<span>最高收盤 <strong>${high?fmt(high):'—'} 點</strong></span><span>高點日期 ${esc(highRow?.date||'—')}</span>`;
  document.getElementById('marketVixReading').innerHTML=`<span>VIXTWN</span><strong>${vixValue?fmt(vixValue):'—'}</strong><small>${esc(vixStatus)}</small>`;
