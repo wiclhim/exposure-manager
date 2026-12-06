@@ -2,7 +2,7 @@
   'use strict';
   const STORE_KEY = 'exposureManager.v1';
   const defaults = {
-    holdings: [], cash: 0, history: [], quoteCache: {}, marketHistory: null, indexHistory: [],
+    holdings: [], cash: 0, history: [], dailyAssetHistory: [], quoteCache: {}, marketHistory: null, indexHistory: [],
     marginHistory: [], vixHistory: [], cnnSentiment: null, holdingHighs: {}, stockFlowHistory: {}, stockFlowThresholds: {},
     settings: { targetBeta: 1, tolerance: 10, target: { lever: 20, core: 60, cash: 20 }, refreshSeconds: 60, benchmark: '0050' }
   };
@@ -53,7 +53,7 @@
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
   const holdingName = (h,fallback='名稱待同步') => MarketQuotes.securityName(h.symbol,h.name,h.quote?.name,state.quoteCache?.[h.symbol]?.name)||fallback;
-  const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const today = (now = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now));
   const fmtTime = timestamp => {
     if (!timestamp) return '時間未提供';
     let n = Number(timestamp);
@@ -82,6 +82,39 @@
     }
     return [...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date));
   }
+  function validDailyDate(value) {
+    if (typeof IndexRisk !== 'undefined' && IndexRisk?.validDate) return IndexRisk.validDate(value);
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const d = new Date(value + 'T00:00:00Z');
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+  }
+  function normalizeDailyAssets(rows) {
+    if (!Array.isArray(rows)) return [];
+    const byDate = new Map();
+    for (const row of rows) {
+      if (!row || typeof row !== 'object' || Array.isArray(row) || !validDailyDate(row.date)) continue;
+      const rawTotal = row.total == null || row.total === '' ? NaN : Number(row.total);
+      if (!Number.isFinite(rawTotal) || rawTotal < 0) continue;
+      const total = Math.round(rawTotal * 100) / 100;
+      if (!Number.isFinite(total)) continue;
+      const rawUpdated = Number(row.updatedAt);
+      const updatedAt = Number.isFinite(rawUpdated) && rawUpdated > 0 ? Math.round(rawUpdated) : null;
+      const existing = byDate.get(row.date);
+      const shouldReplace = !existing
+        || (updatedAt != null && (existing.updatedAt == null || updatedAt >= existing.updatedAt))
+        || (updatedAt == null && existing.updatedAt == null);
+      if (shouldReplace) {
+        byDate.set(row.date, { date: row.date, total, updatedAt });
+      }
+    }
+    return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  }
+  function mergeDailyAssets(current, incoming) {
+    const byDate = new Map();
+    for (const row of normalizeDailyAssets(current)) byDate.set(row.date, row);
+    for (const row of normalizeDailyAssets(incoming)) byDate.set(row.date, row);
+    return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  }
   function normalizeStateShape(parsed) {
       const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
       if (!object(parsed)) return clone(defaults);
@@ -91,6 +124,7 @@
         settings: { ...clone(defaults.settings), ...settings, target: { ...clone(defaults.settings.target), ...(object(settings.target)?settings.target:{}) } },
         holdings: Array.isArray(parsed.holdings) ? parsed.holdings.filter(object) : [],
         history: Array.isArray(parsed.history) ? parsed.history.filter(row=>object(row)&&IndexRisk.validDate(row.date)) : [],
+        dailyAssetHistory: normalizeDailyAssets(parsed.dailyAssetHistory),
         indexHistory: IndexRisk.mergeDailyBars(parsed.indexHistory),
         marginHistory: MarginData.mergeHistory(parsed.marginHistory),
         vixHistory: mergeVixHistory([], parsed.vixHistory),
@@ -183,6 +217,46 @@
     $('dailyPnlDetails').hidden=daily.total===0;
     $('dailyPnlRows').innerHTML=daily.rows.map(row=>`<tr><th scope="row">${escapeHtml(row.symbol)}</th><td class="right">${number(row.quantity)}</td><td class="right">${row.previousClose==null?'—':number(row.previousClose)}</td><td class="right">${row.price==null?'—':number(row.price)}</td><td class="right ${row.amount>0?'daily-profit':row.amount<0?'daily-loss':''}">${row.amount==null?'—':`${row.amount>0?'+':row.amount<0?'-':''}${money(Math.abs(row.amount))}`}</td><td>${escapeHtml(row.reason||'已計入')}<small>${escapeHtml(row.quoteTime?fmtTime(row.quoteTime):'尚無報價時間')}</small></td></tr>`).join('');
   }
+  function recordDailyAssetTotal(total, now = Date.now()) {
+    const raw = Number(total);
+    if (!Number.isFinite(raw) || raw <= 0) return false;
+    const value = Math.round(raw * 100) / 100;
+    if (!Number.isFinite(value) || value <= 0) return false;
+    const date = today(now);
+    const stamp = Math.round(Number(now) || Date.now());
+    if (!Array.isArray(state.dailyAssetHistory)) state.dailyAssetHistory = [];
+    const existing = state.dailyAssetHistory.find(row => row && row.date === date);
+    if (existing) {
+      if (Math.round(Number(existing.total) * 100) / 100 === value) return false;
+      existing.total = value;
+      existing.updatedAt = stamp;
+    } else {
+      state.dailyAssetHistory.push({ date, total: value, updatedAt: stamp });
+      state.dailyAssetHistory.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    }
+    return true;
+  }
+  function renderDailyAssets() {
+    const details = $('dailyAssetDetails'), rowsEl = $('dailyAssetRows'), countEl = $('dailyAssetCount');
+    if (!details || !rowsEl) return;
+    const list = normalizeDailyAssets(state.dailyAssetHistory);
+    details.hidden = list.length === 0;
+    if (countEl) countEl.textContent = list.length ? `（${list.length} 天）` : '';
+    const html = [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const row = list[i], prev = i > 0 ? list[i - 1] : null;
+      let diffClass = '', diffHtml = '—';
+      if (prev) {
+        const diff = Math.round((row.total - prev.total) * 100) / 100;
+        diffClass = diff > 0 ? 'daily-profit' : diff < 0 ? 'daily-loss' : '';
+        const diffText = diff === 0 ? money(0) : `${diff > 0 ? '+' : '-'}${money(Math.abs(diff))}`;
+        const pctText = prev.total > 0 ? `<small>${diff > 0 ? '+' : ''}${(diff / prev.total * 100).toFixed(2)}%</small>` : '';
+        diffHtml = `${diffText}${pctText}`;
+      }
+      html.push(`<tr><th scope="row">${escapeHtml(row.date)}</th><td class="right">${money(row.total)}</td><td class="right ${diffClass}">${diffHtml}</td><td>${escapeHtml(row.updatedAt ? fmtTime(row.updatedAt) : '—')}</td></tr>`);
+    }
+    rowsEl.innerHTML = html.join('');
+  }
   function costAfterBuy(holding, quantity, price) {
     const before = Math.max(0, Number(holding.quantity || 0)), cost = costOf(holding);
     if (before === 0) return price;
@@ -220,7 +294,7 @@
   }
   function openModal(id) { $(id).classList.add('open'); $(id).setAttribute('aria-hidden', 'false'); }
   function closeModal(id) { $(id).classList.remove('open'); $(id).setAttribute('aria-hidden', 'true'); }
-  function renderOverview() {
+  function renderOverview(options = {}) {
     const p = getPortfolio(), t = state.settings.targetBeta, tol = state.settings.tolerance;
     $('currentBeta').textContent = betaFmt(p.beta);
     $('overviewTargetBeta').textContent = betaFmt(t);
@@ -271,6 +345,8 @@
       $('totalPnlCoverage').textContent=`已計入 ${pnl.count} 檔持股，報酬率按持股總成本計算。`;
     }
     renderDailyPnl();
+    if (!options?.skipDailyRecord && recordDailyAssetTotal(p.total)) persist();
+    renderDailyAssets();
     $('leverValue').textContent = money(p.lever); $('coreValue').textContent = money(p.core); $('cashValue').textContent = money(p.cash);
     $('holdingCount').textContent = `${state.holdings.length} 個標的`;
     const total = p.total || 1;
@@ -483,7 +559,7 @@
       $(id).classList.toggle('warn', delayed);
     }
   }
-  function renderAll() { syncModelTargets(); renderOverview(); if(currentPage==='holdings')renderHoldings(); if(currentPage==='rebalance')renderRebalance(); if(currentPage==='history')renderHistory(); if(currentPage==='settings'){renderFamiliarSummary();refreshFamiliarHoldingValues();} }
+  function renderAll(options = {}) { syncModelTargets(); renderOverview(options); if(currentPage==='holdings')renderHoldings(); if(currentPage==='rebalance')renderRebalance(); if(currentPage==='history')renderHistory(); if(currentPage==='settings'){renderFamiliarSummary();refreshFamiliarHoldingValues();} }
 
   async function fetchQuote(symbol) {
     const normalized = MarketQuotes.symbol(symbol);
@@ -1012,19 +1088,21 @@
         if(holding.symbol&&!/^[A-Z0-9.-]{1,12}$/.test(String(holding.symbol)))throw new Error('備份持股代號不正確');
         for(const key of ['beta','cost','manualPrice'])if(holding[key]!=null&&(!Number.isFinite(Number(holding[key]))||(key!=='beta'&&Number(holding[key])<0)))throw new Error('備份持股數值不正確');
       }
+      if(Object.prototype.hasOwnProperty.call(data,'dailyAssetHistory')&&!Array.isArray(data.dailyAssetHistory))throw new Error('備份每日資產紀錄格式不正確');
       const normalized=normalizeStateShape(data);
       if(!confirm('匯入資料會覆蓋目前持股與設定；歷史依日期合併，同一天以備份為準。確定繼續？'))return;
       const mergedHistory=new Map(normalizeStateShape(state).history.map(row=>[row.date,row]));
       normalized.history.forEach(row=>mergedHistory.set(row.date,row));
+      const dailyAssetHistory = mergeDailyAssets(state.dailyAssetHistory, normalized.dailyAssetHistory);
       const indexHistory = IndexRisk.mergeDailyBars(state.indexHistory, data.indexHistory);
       const marginHistory = MarginData.mergeHistory(state.marginHistory, data.marginHistory);
       const vixHistory = mergeVixHistory(state.vixHistory, data.vixHistory);
       const cnnSentiment = CnnSentiment.merge(state.cnnSentiment,normalized.cnnSentiment);
       const stockFlowHistory=StockFlowData.history(state.stockFlowHistory,normalized.stockFlowHistory);
       const stockFlowThresholds={...StockFlowData.thresholds(state.stockFlowThresholds),...normalized.stockFlowThresholds};
-      state={...normalized,indexHistory,marginHistory,vixHistory,cnnSentiment,stockFlowHistory,stockFlowThresholds,history:[...mergedHistory.values()]};
+      state={...normalized,indexHistory,marginHistory,vixHistory,cnnSentiment,stockFlowHistory,stockFlowThresholds,dailyAssetHistory,history:[...mergedHistory.values()]};
       resetPortfolioRuntime();
-      persist();renderAll();renderSettings();
+      persist();renderAll({skipDailyRecord:true});renderSettings();
       window.dispatchEvent(new Event('exposure-market-history-changed'));
       if(shioajiEnabled)void refreshQuotes();
       notify('資料備份已匯入');

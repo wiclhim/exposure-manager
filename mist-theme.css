@@ -1,18 +1,18 @@
 /* Existing application behavior lives in the legacy layer; this layer owns the
    warm paper ledger × mist white, wine red and warm gold visual system. */
-@import url('/install.css?v=7cba58fa92ce94c21451') layer(legacy);
-@import url('/styles.css?v=7cba58fa92ce94c21451') layer(legacy);
-@import url('/settings.css?v=7cba58fa92ce94c21451') layer(legacy);
-@import url('/rebalance.css?v=7cba58fa92ce94c21451') layer(legacy);
-@import url('/beta-card.css?v=7cba58fa92ce94c21451') layer(legacy);
-@import url('/rebalance-display.css?v=7cba58fa92ce94c21451') layer(legacy);
-@import url('/rebalance-display-final.css?v=7cba58fa92ce94c21451') layer(legacy);
-@import url('/page-colors.css?v=7cba58fa92ce94c21451') layer(legacy);
-@import url('/index-signals.css?v=7cba58fa92ce94c21451') layer(legacy);
-@import url('/overheat.css?v=7cba58fa92ce94c21451') layer(legacy);
-@import url('/margin.css?v=7cba58fa92ce94c21451');
-@import url('/mobile-layout.css?v=7cba58fa92ce94c21451') layer(legacy);
-@import url('/cnn-sentiment.css?v=7cba58fa92ce94c21451');
+@import url('/install.css?v=4c40378c0a540e3e4532') layer(legacy);
+@import url('/styles.css?v=4c40378c0a540e3e4532') layer(legacy);
+@import url('/settings.css?v=4c40378c0a540e3e4532') layer(legacy);
+@import url('/rebalance.css?v=4c40378c0a540e3e4532') layer(legacy);
+@import url('/beta-card.css?v=4c40378c0a540e3e4532') layer(legacy);
+@import url('/rebalance-display.css?v=4c40378c0a540e3e4532') layer(legacy);
+@import url('/rebalance-display-final.css?v=4c40378c0a540e3e4532') layer(legacy);
+@import url('/page-colors.css?v=4c40378c0a540e3e4532') layer(legacy);
+@import url('/index-signals.css?v=4c40378c0a540e3e4532') layer(legacy);
+@import url('/overheat.css?v=4c40378c0a540e3e4532') layer(legacy);
+@import url('/margin.css?v=4c40378c0a540e3e4532');
+@import url('/mobile-layout.css?v=4c40378c0a540e3e4532') layer(legacy);
+@import url('/cnn-sentiment.css?v=4c40378c0a540e3e4532');
 
 :root {
   --paper:#F5F4F0; --white:#FDFCFA; --sidebar-bg:#F8F7F4; --surface-soft:#F0EEE8; --surface-warm:#FAF6ED;
@@ -109,7 +109,7 @@ svg.ui-icon { display:block; width:19px; height:19px; flex-shrink:0; fill:none; 
 .total-pnl.holding-profit .total-pnl-values { color:var(--accent); }
 .total-pnl.holding-loss .total-pnl-values { color:var(--green); }
 .total-pnl>p { color:var(--muted); font:400 11px/1.8 var(--font-ui); margin:7px 0 0; }
-.daily-pnl-details { margin:14px 0; min-width:0; font:400 12px/1.8 var(--font-ui); }
+.daily-pnl-details { margin:12px 0 6px; min-width:0; font:400 12px/1.8 var(--font-ui); }
 .daily-pnl-details summary { color:var(--accent); cursor:pointer; padding:7px 0; }
 .daily-pnl-details>p { color:var(--muted); margin:4px 0 10px; font-size:11px; }
 .daily-pnl-scroll { overflow-x:auto; max-width:100%; border:1px solid var(--line); border-radius:8px; }
@@ -120,6 +120,11 @@ svg.ui-icon { display:block; width:19px; height:19px; flex-shrink:0; fill:none; 
 .daily-pnl-scroll .daily-profit { color:var(--accent); }
 .daily-pnl-scroll .daily-loss { color:var(--green); }
 .daily-pnl-details summary:focus-visible,.daily-pnl-scroll:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.daily-assets-details { margin:4px 0 14px; }
+.daily-assets-count { color:var(--muted); font-size:11px; margin-left:6px; font-weight:400; }
+.daily-assets-scroll { max-height:280px; overflow-y:auto; }
+.daily-assets-scroll table { min-width:380px; }
+.daily-assets-scroll thead th { position:sticky; top:0; z-index:1; background:var(--surface-soft); }
 .total-breakdown { border-color:var(--line); padding-top:14px; gap:15px; }
 .total-breakdown>div { color:var(--muted); font-size:12px; gap:4px 6px; }
 .total-breakdown strong { color:var(--ink); font:600 13px var(--font-ui); overflow-wrap:anywhere; }
