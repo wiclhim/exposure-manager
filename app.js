@@ -236,26 +236,153 @@
     }
     return true;
   }
+  let dailyAssetList = [], dailyAssetSelectedDate = null, dailyAssetFollowLatest = true;
+  function formatAssetAxis(value, step) {
+    const raw = Number(value);
+    if (!Number.isFinite(raw)) return '0';
+    const gap = Math.abs(Number(step) || 0);
+    const trim = text => text.replace(/\.0+$/, '').replace(/(\.\d*[1-9])0+$/, '$1');
+    if (Math.abs(raw) >= 1e8 && (gap === 0 || gap >= 1e6)) {
+      const decimals = gap >= 1e7 || gap === 0 ? 1 : 2;
+      return `${trim((raw / 1e8).toFixed(decimals))}億`;
+    }
+    if (Math.abs(raw) >= 1e4 && (gap === 0 || gap >= 100)) {
+      const decimals = gap === 0 ? 1 : gap >= 1e4 ? 0 : Math.min(2, Math.max(1, Math.ceil(-Math.log10(gap / 1e4))));
+      return `${trim((raw / 1e4).toFixed(decimals))}萬`;
+    }
+    const decimals = gap > 0 && gap < 2 ? Math.min(4, Math.max(1, Math.ceil(-Math.log10(gap / 2)))) : 0;
+    return Number(raw.toFixed(decimals)).toLocaleString('zh-TW', { minimumFractionDigits: 0, maximumFractionDigits: decimals });
+  }
+  function dailyAssetDiff(list, index) {
+    const row = list[index], prev = index > 0 ? list[index - 1] : null;
+    if (!row || !prev) return { diff: null, pct: null, cls: '', text: '首筆紀錄' };
+    const rawDiff = row.total - prev.total;
+    const roundedDiff = Math.round(rawDiff * 100) / 100;
+    const diff = Number.isFinite(roundedDiff) ? roundedDiff : rawDiff;
+    const cls = diff > 0 ? 'daily-profit' : diff < 0 ? 'daily-loss' : '';
+    const diffText = !Number.isFinite(diff) ? '—' : diff === 0 ? money(0) : `${diff > 0 ? '+' : '-'}${money(Math.abs(diff))}`;
+    const rawPct = prev.total > 0 ? (diff / prev.total) * 100 : null;
+    const pct = rawPct != null && Number.isFinite(rawPct) ? rawPct : null;
+    const pctText = pct != null ? ` (${diff > 0 ? '+' : ''}${pct.toFixed(2)}%)` : '';
+    return { diff, pct, cls, text: `較前次 ${diffText}${pctText}` };
+  }
+  function dailyAssetLayout(list, chartEl) {
+    const measured = chartEl && typeof chartEl.getBoundingClientRect === 'function' ? chartEl.getBoundingClientRect().width : 0;
+    const width = Math.max(260, Math.min(680, Math.round(measured || chartEl?.clientWidth || 520)));
+    const totals = list.map(row => row.total);
+    const min = Math.min(...totals), max = Math.max(...totals), span = max - min;
+    const pad = span > 0 ? span * 0.16 : Math.max(1000, max * 0.04);
+    const low = Math.max(0, min - pad);
+    let high = max + pad;
+    if (!(high > low)) high = low + 1;
+    const mid = (low + high) / 2, step = (high - low) / 2;
+    const yTicks = [low, mid, high].map(value => ({ value, label: formatAssetAxis(value, step) }));
+    const maxUnits = Math.max(...yTicks.map(tick => [...tick.label].reduce((sum, ch) => sum + (/[^\x00-\xff]/.test(ch) ? 1.85 : 1), 0)));
+    const left = Math.max(56, Math.min(112, Math.ceil(maxUnits * 5.8) + 14));
+    const height = 176, right = width - 14, top = 14, bottom = 146;
+    const safeCoord = v => Number.isFinite(v) ? Number(v.toFixed(1)) : 0;
+    const xAt = index => safeCoord(list.length === 1 ? (left + right) / 2 : left + (index / (list.length - 1)) * (right - left));
+    const yAt = value => safeCoord(top + ((high - value) / (high - low)) * (bottom - top));
+    return { width, height, left, right, top, bottom, min, max, low, high, yTicks, xAt, yAt };
+  }
+  function inspectDailyAsset(index, options = {}) {
+    const readingEl = $('dailyAssetReading'), inspectEl = $('dailyAssetInspect'), cursorEl = $('dailyAssetCursor'), chartEl = $('dailyAssetChart');
+    if (!dailyAssetList.length) {
+      dailyAssetSelectedDate = null;
+      if (readingEl) readingEl.innerHTML = '';
+      if (inspectEl) inspectEl.textContent = '';
+      return;
+    }
+    const maxIndex = dailyAssetList.length - 1;
+    const idx = Math.max(0, Math.min(maxIndex, Number.isFinite(Number(index)) ? Math.round(Number(index)) : maxIndex));
+    const row = dailyAssetList[idx], diff = dailyAssetDiff(dailyAssetList, idx);
+    dailyAssetSelectedDate = row.date;
+    if (!options.preserveFollow) dailyAssetFollowLatest = idx === maxIndex;
+    if (readingEl) {
+      readingEl.innerHTML = `<span class="daily-assets-date">${escapeHtml(row.date)}</span><strong class="daily-assets-value">${escapeHtml(money(row.total))}</strong><span class="daily-assets-diff ${diff.cls}">${escapeHtml(diff.text)}</span>`;
+    }
+    const inspectText = `第 ${idx + 1} / ${dailyAssetList.length} 筆 · 更新 ${row.updatedAt ? fmtTime(row.updatedAt) : '—'}`;
+    if (inspectEl) inspectEl.textContent = inspectText;
+    if (cursorEl) {
+      cursorEl.value = String(idx);
+      cursorEl.setAttribute('aria-valuetext', `${row.date} ${money(row.total)} ${diff.text}`);
+    }
+    const svg = chartEl && typeof chartEl.querySelector === 'function' ? chartEl.querySelector('[data-daily-asset-chart]') : null;
+    if (svg && svg.dataset) {
+      const left = Number(svg.dataset.left), right = Number(svg.dataset.right), top = Number(svg.dataset.top), bottom = Number(svg.dataset.bottom);
+      const low = Number(svg.dataset.low), high = Number(svg.dataset.high), count = Math.max(1, Number(svg.dataset.count || dailyAssetList.length));
+      if ([left, right, top, bottom, low, high].every(Number.isFinite) && high > low) {
+        const cx = (count === 1 ? (left + right) / 2 : left + (idx / (count - 1)) * (right - left)).toFixed(1);
+        const cy = (top + ((high - row.total) / (high - low)) * (bottom - top)).toFixed(1);
+        const guide = svg.querySelector('[data-daily-asset-guide]'), selectedDot = svg.querySelector('[data-daily-asset-selected]');
+        if (guide) { guide.setAttribute('x1', cx); guide.setAttribute('x2', cx); }
+        if (selectedDot) { selectedDot.setAttribute('cx', cx); selectedDot.setAttribute('cy', cy); selectedDot.setAttribute('visibility', 'visible'); }
+      }
+    }
+  }
   function renderDailyAssets() {
-    const details = $('dailyAssetDetails'), rowsEl = $('dailyAssetRows'), countEl = $('dailyAssetCount');
-    if (!details || !rowsEl) return;
+    const details = $('dailyAssetDetails'), chartEl = $('dailyAssetChart'), countEl = $('dailyAssetCount');
+    const boundsEl = $('dailyAssetBounds'), cursorEl = $('dailyAssetCursor'), readingEl = $('dailyAssetReading'), inspectEl = $('dailyAssetInspect');
+    if (!details || !chartEl) return;
     const list = normalizeDailyAssets(state.dailyAssetHistory);
+    dailyAssetList = list;
     details.hidden = list.length === 0;
     if (countEl) countEl.textContent = list.length ? `（${list.length} 天）` : '';
-    const html = [];
-    for (let i = list.length - 1; i >= 0; i--) {
-      const row = list[i], prev = i > 0 ? list[i - 1] : null;
-      let diffClass = '', diffHtml = '—';
-      if (prev) {
-        const diff = Math.round((row.total - prev.total) * 100) / 100;
-        diffClass = diff > 0 ? 'daily-profit' : diff < 0 ? 'daily-loss' : '';
-        const diffText = diff === 0 ? money(0) : `${diff > 0 ? '+' : '-'}${money(Math.abs(diff))}`;
-        const pctText = prev.total > 0 ? `<small>${diff > 0 ? '+' : ''}${(diff / prev.total * 100).toFixed(2)}%</small>` : '';
-        diffHtml = `${diffText}${pctText}`;
-      }
-      html.push(`<tr><th scope="row">${escapeHtml(row.date)}</th><td class="right">${money(row.total)}</td><td class="right ${diffClass}">${diffHtml}</td><td>${escapeHtml(row.updatedAt ? fmtTime(row.updatedAt) : '—')}</td></tr>`);
+    if (!list.length) {
+      dailyAssetSelectedDate = null;
+      chartEl.innerHTML = '';
+      if (readingEl) readingEl.innerHTML = '';
+      if (boundsEl) boundsEl.textContent = '';
+      if (inspectEl) inspectEl.textContent = '';
+      if (cursorEl) { cursorEl.disabled = true; cursorEl.min = '0'; cursorEl.max = '0'; cursorEl.value = '0'; }
+      return;
     }
-    rowsEl.innerHTML = html.join('');
+    const matchedIdx = !dailyAssetFollowLatest && dailyAssetSelectedDate ? list.findIndex(row => row.date === dailyAssetSelectedDate) : -1;
+    const selectedIdx = matchedIdx >= 0 ? matchedIdx : list.length - 1;
+    const layout = dailyAssetLayout(list, chartEl);
+    const { width, height, left, right, top, bottom, min, max, low, high, yTicks, xAt, yAt } = layout;
+    if (boundsEl) {
+      boundsEl.textContent = list.length > 1 ? `區間高 ${money(max)} · 低 ${money(min)}` : '已開始記錄，之後每日自動繪製走勢';
+    }
+    const parts = yTicks.map(({ value, label }) => {
+      const y = yAt(value);
+      return `<line x1="${left}" x2="${right}" y1="${y}" y2="${y}" class="daily-asset-grid"/><text x="${left - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end">${escapeHtml(label)}</text>`;
+    });
+    const points = list.map((row, i) => [xAt(i), yAt(row.total), row]);
+    if (list.length === 1) {
+      const [px, py] = points[0];
+      parts.push(`<line x1="${left}" x2="${right}" y1="${py}" y2="${py}" class="daily-asset-ref"/>`);
+    } else {
+      const polyPoints = points.map(([px, py]) => `${px},${py}`).join(' ');
+      const areaPoints = `${points[0][0]},${bottom} ${polyPoints} ${points[points.length - 1][0]},${bottom}`;
+      parts.push(`<polygon points="${areaPoints}" class="daily-asset-area"/>`);
+      parts.push(`<polyline points="${polyPoints}" class="daily-asset-line"/>`);
+      if (list.length <= 24) {
+        points.forEach(([px, py]) => { parts.push(`<circle cx="${px}" cy="${py}" r="2.6" class="daily-asset-dot"/>`); });
+      }
+    }
+    const lastIdx = list.length - 1;
+    const labelIndices = list.length === 1 ? [0] : [...new Set(width < 420 ? [0, Math.round(lastIdx / 2), lastIdx] : [0, Math.round(lastIdx / 3), Math.round(lastIdx * 2 / 3), lastIdx])];
+    labelIndices.forEach(i => {
+      const anchor = list.length === 1 ? 'middle' : i === 0 ? 'start' : i === lastIdx ? 'end' : 'middle';
+      parts.push(`<text x="${xAt(i)}" y="${height - 8}" text-anchor="${anchor}">${escapeHtml(list[i].date.slice(5).replace('-', '/'))}</text>`);
+    });
+    const [selX, selY] = points[selectedIdx];
+    parts.push(`<line data-daily-asset-guide="1" x1="${selX}" x2="${selX}" y1="${top}" y2="${bottom}" class="daily-asset-guide"/>`);
+    parts.push(`<circle data-daily-asset-selected="1" cx="${selX}" cy="${selY}" r="4.5" class="daily-asset-selected"/>`);
+    const hitSpan = list.length === 1 ? right - left : (right - left) / Math.max(1, lastIdx);
+    list.forEach((row, i) => {
+      const hx = Math.max(left, xAt(i) - hitSpan / 2);
+      const hw = Math.max(1, Math.min(right, xAt(i) + hitSpan / 2) - hx);
+      parts.push(`<rect data-daily-asset-point="${i}" x="${hx.toFixed(1)}" y="${top}" width="${hw.toFixed(1)}" height="${bottom - top}" fill="transparent"><title>${escapeHtml(row.date)}｜${escapeHtml(money(row.total))}</title></rect>`);
+    });
+    chartEl.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="每日資產總值走勢圖" data-daily-asset-chart="1" data-count="${list.length}" data-left="${left}" data-right="${right}" data-top="${top}" data-bottom="${bottom}" data-low="${low}" data-high="${high}">${parts.join('')}</svg>`;
+    if (cursorEl) {
+      cursorEl.disabled = list.length <= 1;
+      cursorEl.min = '0';
+      cursorEl.max = String(lastIdx);
+    }
+    inspectDailyAsset(selectedIdx, { preserveFollow: true });
   }
   function costAfterBuy(holding, quantity, price) {
     const before = Math.max(0, Number(holding.quantity || 0)), cost = costOf(holding);
@@ -1150,9 +1277,24 @@
       if (!button) return;
       setMarketRange(Number(button.dataset.range));
     });
+    $('dailyAssetCursor')?.addEventListener('input', event => inspectDailyAsset(Number(event.target.value)));
+    $('dailyAssetChart')?.addEventListener('click', event => {
+      const point = event.target?.closest?.('[data-daily-asset-point]');
+      if (point) inspectDailyAsset(Number(point.dataset.dailyAssetPoint));
+    });
+    $('dailyAssetChart')?.addEventListener('pointermove', event => {
+      if (event.pointerType === 'touch' && event.buttons === 0) return;
+      const point = event.target?.closest?.('[data-daily-asset-point]');
+      if (point) inspectDailyAsset(Number(point.dataset.dailyAssetPoint));
+    });
+    $('dailyAssetDetails')?.addEventListener('toggle', () => { if ($('dailyAssetDetails').open) renderDailyAssets(); });
     window.addEventListener('resize',()=>{
       if(marketResizeFrame!==null)return;
-      marketResizeFrame=requestAnimationFrame(()=>{marketResizeFrame=null;setMarketRange(marketRangeMonths);});
+      marketResizeFrame=requestAnimationFrame(()=>{
+        marketResizeFrame=null;
+        setMarketRange(marketRangeMonths);
+        if($('dailyAssetDetails')?.open) renderDailyAssets();
+      });
     });
     $('checkApiBtn').addEventListener('click',()=>refreshQuotes(true));
     $('pairNgrokBtn').addEventListener('click', pairNgrokQuotes);
