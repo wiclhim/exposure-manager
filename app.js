@@ -2,7 +2,7 @@
   'use strict';
   const STORE_KEY = 'exposureManager.v1';
   const defaults = {
-    holdings: [], cash: 0, history: [], dailyAssetHistory: [], quoteCache: {}, marketHistory: null, indexHistory: [],
+    holdings: [], cash: 0, history: [], dailyAssetHistory: [], quoteCache: {}, marketHistory: null, benchmarkHistory: null, indexHistory: [],
     marginHistory: [], vixHistory: [], cnnSentiment: null, holdingHighs: {}, stockFlowHistory: {}, stockFlowThresholds: {},
     settings: { targetBeta: 1, tolerance: 10, target: { lever: 20, core: 60, cash: 20 }, refreshSeconds: 60, benchmark: '0050' }
   };
@@ -39,6 +39,13 @@
   let currentPage = 'overview';
   let marketRangeMonths = 1;
   let marketResizeFrame = null;
+  let marketIndexDates = [];
+  let marketWindowKey = '';
+  let benchmarkHistoryVersion = 0;
+  let benchmarkHistoryLoading = false;
+  let benchmarkHistoryRetryAt = 0;
+  let benchmarkHistoryError = '';
+  let benchmarkHistoryAttemptSymbol = '';
 
   const $ = id => document.getElementById(id);
   const clone = value => JSON.parse(JSON.stringify(value));
@@ -125,6 +132,7 @@
         holdings: Array.isArray(parsed.holdings) ? parsed.holdings.filter(object) : [],
         history: Array.isArray(parsed.history) ? parsed.history.filter(row=>object(row)&&IndexRisk.validDate(row.date)) : [],
         dailyAssetHistory: normalizeDailyAssets(parsed.dailyAssetHistory),
+        benchmarkHistory: normalizeBenchmarkHistory(parsed.benchmarkHistory),
         indexHistory: IndexRisk.mergeDailyBars(parsed.indexHistory),
         marginHistory: MarginData.mergeHistory(parsed.marginHistory),
         vixHistory: mergeVixHistory([], parsed.vixHistory),
@@ -503,11 +511,76 @@
     publishIndexQuotes();
     window.dispatchEvent(new Event('exposure-holdings-changed'));
   }
+  function normalizeBenchmarkHistory(history) {
+    if(!history||!/^\d{4,6}[A-Z]?$/.test(history.symbol)||history.source!=='臺灣證券交易所收盤日線'||history.adjusted!==false)return null;
+    const byDate=new Map();
+    for(const row of Array.isArray(history.data)?history.data:[]){
+      if(IndexRisk.validDate(row?.date)&&Number.isFinite(row.close)&&row.close>0)byDate.set(row.date,{date:row.date,close:row.close});
+    }
+    const data=[...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date)).slice(-750);
+    if(!data.length)return null;
+    return {symbol:history.symbol,source:history.source,adjusted:false,data,
+      coveredThrough:IndexRisk.validDate(history.coveredThrough)?history.coveredThrough:data.at(-1).date,
+      fetchedAt:history.fetchedAt||null};
+  }
+  function benchmarkChartHistory() {
+    const symbol=String(state.settings.benchmark||'0050').toUpperCase();
+    const saved=normalizeBenchmarkHistory(state.benchmarkHistory);
+    if(saved?.symbol!==symbol)return state.marketHistory?.symbol===symbol?state.marketHistory:null;
+    const end=[saved.data.at(-1).date,marketQuote(symbol)?.date].filter(MarketLevelChart.validDate).sort().at(-1);
+    const data=saved.data.filter(row=>row.date>=MarketLevelChart.startDate(end,12));
+    const highRow=data.reduce((best,row)=>!best||row.close>best.close?row:best,null);
+    return {...saved,data,highClose:highRow?.close||0,highDate:highRow?.date,to:data.at(-1)?.date};
+  }
+  function marketDateWindow() {
+    const history=benchmarkChartHistory(),quote=marketQuote(state.settings.benchmark||'0050'),index=marketQuote(MarketQuotes.INDEX);
+    const calendar=[...(history?.data||[]),...(state.indexHistory||[])].map(row=>row?.date).concat(marketIndexDates);
+    const window=MarketLevelChart.dateWindow(marketRangeMonths,calendar,quote?.date,index?.date);
+    return window?{...window,calendar:[...new Set(calendar.filter(MarketLevelChart.validDate))].sort()}:null;
+  }
+  function renderBenchmarkHistoryStatus() {
+    const node=$('benchmarkHistoryStatus');if(!node)return;
+    const h=benchmarkChartHistory();
+    node.textContent=benchmarkHistoryLoading?'正在補齊收盤走勢…':benchmarkHistoryError||'';
+    if(!node.textContent&&h?.source!=='臺灣證券交易所收盤日線'&&h?.to)node.textContent=`舊日線僅至 ${h.to}`;
+    node.hidden=!node.textContent;
+  }
+  async function refreshBenchmarkHistory(interactive=false) {
+    const symbol=String(state.settings.benchmark||'0050').toUpperCase();
+    if(!/^\d{4,6}[A-Z]?$/.test(symbol)||benchmarkHistoryLoading||document.hidden)return;
+    if(symbol!==benchmarkHistoryAttemptSymbol){benchmarkHistoryRetryAt=0;benchmarkHistoryAttemptSymbol=symbol;}
+    const saved=normalizeBenchmarkHistory(state.benchmarkHistory),current=saved?.symbol===symbol?saved:null;
+    if(!interactive&&(Date.now()<benchmarkHistoryRetryAt||current&&current.data.at(-1).date>=MarketQuotes.expectedClosingDay(Date.now())))return;
+    const version=benchmarkHistoryVersion;
+    benchmarkHistoryLoading=true;benchmarkHistoryError='';renderBenchmarkHistoryStatus();
+    try{
+      const query=new URLSearchParams({symbol});
+      if(current)query.set('after',current.data.at(-1).date);
+      const response=await fetch('/api/benchmark-history?'+query,{signal:AbortSignal.timeout(28000)});
+      const body=await response.json();
+      if(version!==benchmarkHistoryVersion||symbol!==String(state.settings.benchmark||'0050').toUpperCase())return;
+      if(!response.ok||body.symbol!==symbol||body.source!=='臺灣證券交易所收盤日線'||body.adjusted!==false||!Array.isArray(body.data)||!IndexRisk.validDate(body.coveredThrough))throw Error(body.error||'收盤資料格式無法確認');
+      const incoming=normalizeBenchmarkHistory(body);
+      if(body.data.length&&(!incoming||incoming.data.length!==body.data.length))throw Error('收盤資料格式無法確認');
+      const merged=normalizeBenchmarkHistory({...body,data:[...(current?.data||[]),...body.data]});
+      if(!merged)throw Error('尚無可核對的收盤日線');
+      state.benchmarkHistory=merged;persist();
+      benchmarkHistoryRetryAt=Date.now()+(merged.coveredThrough>=MarketQuotes.expectedClosingDay(Date.now())?3600000:300000);
+      if(interactive)notify('收盤走勢已更新');
+    }catch(error){
+      if(version!==benchmarkHistoryVersion)return;
+      benchmarkHistoryRetryAt=Date.now()+300000;
+      benchmarkHistoryError='收盤走勢暫時無法補齊，保留已存資料';
+      if(interactive)notify(error.name==='TimeoutError'?'證交所查詢逾時，保留已存資料':error.message);
+    }finally{
+      if(version===benchmarkHistoryVersion){benchmarkHistoryLoading=false;renderMarketCard();}
+    }
+  }
   function renderMarketCard() {
     const symbol = String(state.settings.benchmark || '0050').toUpperCase();
     const q = marketQuote(symbol);
-    const h = state.marketHistory && state.marketHistory.symbol === symbol ? state.marketHistory : null;
-    const price = Number(q?.price || 0), high = Number(h?.highClose || 0);
+    const h = benchmarkChartHistory();
+    const price = Number(q?.price || h?.data?.at(-1)?.close || 0), high = Number(h?.highClose || 0);
     $('benchmarkMarketTitle').textContent = symbol;
     renderMarketChart(h, q);
     if (price && high) {
@@ -517,13 +590,14 @@
       $('marketZone').textContent = distance <= -20 ? '股災觀察區間' : distance <= -10 ? '觀察區間' : '正常區間';
       $('marketPrice').textContent = money2(price); $('marketHigh').textContent = money2(high); $('marketHighDate').textContent = `高點日期 ${h.highDate || '—'}`;
       $('marketQuoteTime').textContent = q ? fmtTime(q.quoteTime || q.lastUpdated) : '尚無報價';
-      $('marketSourceText').textContent = `報價：${q?.source || '既有報價'} · 還原日 K 備份 ${h.to || ''}`;
+      $('marketSourceText').textContent = `報價：${q?.source || '既有報價'} · ${h.source==='臺灣證券交易所收盤日線'?'證交所收盤日線（未還原）':'還原日 K 備份'} ${h.to || ''}`;
     } else {
       $('marketDistance').textContent = '—'; $('marketZone').textContent = h ? '等待即時報價' : '等待歷史高點資料';
       $('marketPrice').textContent = price ? money2(price) : '—'; $('marketHigh').textContent = high ? money2(high) : '—';
       $('marketHighDate').textContent = h ? `高點日期 ${h.highDate}` : '—'; $('marketQuoteTime').textContent = q ? fmtTime(q.quoteTime || q.lastUpdated) : '尚無報價';
       $('marketSourceText').textContent = '報價：' + (q?.source || '永豐 Shioaji（等待報價）');
     }
+    renderBenchmarkHistoryStatus();
   }
   function setMarketRange(months) {
     if (![1,3,6,12].includes(months)) return;
@@ -537,27 +611,17 @@
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', String(active));
     });
-    const all = (history?.data || []).filter(row => row.date && Number(row.close) > 0)
-      .map(row => ({date: row.date.slice(0,10), close: Number(row.close)}))
-      .sort((a,b) => a.date.localeCompare(b.date));
-    if (quote?.date && Number(quote.price) > 0) {
-      const date = quote.date.slice(0,10);
-      const existing = all.find(row => row.date === date);
-      if (existing) existing.close = Number(quote.price);
-      else all.push({date, close: Number(quote.price)});
-      all.sort((a,b) => a.date.localeCompare(b.date));
-    }
+    const all = MarketLevelChart.series(history?.data,quote),domain=marketDateWindow();
+    const key=JSON.stringify(domain);
+    if(key!==marketWindowKey){marketWindowKey=key;window.dispatchEvent(new CustomEvent('exposure-market-window',{detail:domain}));}
+    $('marketChartDates').textContent=domain?`${domain.from} — ${domain.to}`:'';
     if (!history || all.length < 2) {
-      $('marketChart').innerHTML = '<p class="empty-cell">等待歷史走勢資料，請按「更新市場水位」。</p>';
-      $('marketChartDates').textContent = '';
+      $('marketChart').innerHTML = '<p class="empty-cell">等待歷史走勢資料，請按「更新收盤走勢」。</p>';
       return;
     }
-    const end = all[all.length-1].date;
-    const from = MarketLevelChart.startDate(end,marketRangeMonths);
-    const rows = all.filter(row => row.date >= from);
+    const rows = all.filter(row => row.date >= domain.from&&row.date<=domain.to);
     const high = Math.max(Number(history.highClose) || 0, ...all.map(row => row.close));
-    $('marketChart').innerHTML = MarketLevelChart.render({rows,high,months:marketRangeMonths,label:history.symbol,unit:'元',width:$('marketChart').clientWidth});
-    $('marketChartDates').textContent = `${rows[0].date} — ${end}`;
+    $('marketChart').innerHTML = MarketLevelChart.render({rows,high,months:marketRangeMonths,label:history.symbol,unit:'元',width:$('marketChart').clientWidth,...domain})||'<p class="empty-cell">此區間尚無已儲存的收盤走勢。</p>';
   }
   function renderHoldings() {
     const p = getPortfolio();
@@ -1227,7 +1291,9 @@
       const cnnSentiment = CnnSentiment.merge(state.cnnSentiment,normalized.cnnSentiment);
       const stockFlowHistory=StockFlowData.history(state.stockFlowHistory,normalized.stockFlowHistory);
       const stockFlowThresholds={...StockFlowData.thresholds(state.stockFlowThresholds),...normalized.stockFlowThresholds};
-      state={...normalized,indexHistory,marginHistory,vixHistory,cnnSentiment,stockFlowHistory,stockFlowThresholds,dailyAssetHistory,history:[...mergedHistory.values()]};
+      const previousBenchmark=normalizeBenchmarkHistory(state.benchmarkHistory),incomingBenchmark=normalized.benchmarkHistory;
+      const benchmarkHistory=incomingBenchmark?normalizeBenchmarkHistory({...incomingBenchmark,data:[...(previousBenchmark?.symbol===incomingBenchmark.symbol?previousBenchmark.data:[]),...incomingBenchmark.data]}):previousBenchmark;
+      state={...normalized,indexHistory,marginHistory,vixHistory,cnnSentiment,stockFlowHistory,stockFlowThresholds,dailyAssetHistory,benchmarkHistory,history:[...mergedHistory.values()]};
       resetPortfolioRuntime();
       persist();renderAll({skipDailyRecord:true});renderSettings();
       window.dispatchEvent(new Event('exposure-market-history-changed'));
@@ -1237,6 +1303,7 @@
   }
   function resetPortfolioRuntime() {
     connectionVersion++;pendingQuoteRefresh=null;
+    benchmarkHistoryVersion++;benchmarkHistoryLoading=false;benchmarkHistoryRetryAt=0;benchmarkHistoryError='';marketIndexDates=[];marketWindowKey='';
     activeStockFlow=null;
     window.dispatchEvent(new Event('exposure-stock-flow-reset'));
     resetQuoteRetry();stopMarketStream();liveMarketQuotes.clear();
@@ -1271,7 +1338,9 @@
     ['targetLever','targetCore','targetCash'].forEach(id=>$(id).addEventListener('input',()=>{updateTargetTotal();$('settingsSaveStatus').textContent='尚有未儲存變更';}));
     $('benchmarkSymbol').addEventListener('change',()=>{$('settingsSaveStatus').textContent='尚有未儲存變更';});
     $('refreshAllBtn').addEventListener('click',()=>refreshQuotes(true));
-    $('marketRefreshBtn').addEventListener('click',()=>notify('52 週走勢顯示既有資料，等待可核對的還原日 K。'));
+    $('marketRefreshBtn').addEventListener('click',()=>refreshBenchmarkHistory(true));
+    window.addEventListener('exposure-index-data',event=>{marketIndexDates=(event.detail||[]).map(row=>row.date).filter(MarketLevelChart.validDate);renderMarketCard();});
+    window.addEventListener('exposure-market-history-changed',()=>{renderMarketCard();void refreshBenchmarkHistory();});
     $('marketRanges').addEventListener('click', event => {
       const button = event.target.closest('button[data-range]');
       if (!button) return;
@@ -1302,7 +1371,7 @@
     $('clearShioajiRemoteBtn').addEventListener('click', clearRemoteQuotes);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {resetQuoteRetry();stopMarketStream();}
-      else resumeQuotes();
+      else {resumeQuotes();void refreshBenchmarkHistory();}
     });
     window.addEventListener('online',resumeQuotes);
     $('saveSnapshotBtn').addEventListener('click',saveSnapshot);$('historyExportBtn').addEventListener('click',exportHistory);$('exportCsvBtn').addEventListener('click',exportHoldings);
@@ -1735,6 +1804,8 @@
     remoteQuoteOrigin = MarketQuotes.privateOrigin(localStorage.getItem(SHIOAJI_REMOTE_STORE));
     initCashEditor(); initFamiliarSettings(); bindEvents(); renderAll(); renderSettings();
     updateApiStatusUi(); startQuoteTimer();
+    void refreshBenchmarkHistory();
+    setInterval(()=>void refreshBenchmarkHistory(),300000);
     const pairing = MarketQuotes.privateOrigin(new URLSearchParams(location.hash.slice(1)).get('shioaji'));
     if (pairing) {
       setPage('settings');
@@ -1775,6 +1846,7 @@
     }
   };
   window.exposureIndexQuote=indexQuoteReading;
+  window.exposureMarketWindow=marketDateWindow;
   window.exposureSentimentHistory={
     read:()=>state.cnnSentiment,
     merge(bundle){state.cnnSentiment=CnnSentiment.merge(state.cnnSentiment,bundle);persist();return state.cnnSentiment;}

@@ -2,6 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const chart=require('../market-level-chart');
 assert.equal(chart.startDate('2026-12-04',12),'2025-12-05');assert.equal(chart.startDate('2026-12-04',3),'2026-09-04');
+assert.equal(chart.startDate('2026-03-31',1),'2026-02-28','calendar months clamp to the actual last day');
 const nodes=new Map(),events=new Map();
 function node(){const attrs={};return {attrs,style:{},dataset:{},clientWidth:360,textContent:'',innerHTML:'',append(){},setAttribute:(name,value)=>attrs[name]=String(value),classList:{toggle(){}},addEventListener(){}};}
 const element=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};
@@ -38,8 +39,32 @@ assert.match(element('indexPriceSummary').innerHTML,/39,000.00/);assert.match(el
 context.window.dispatchEvent({type:'exposure-vix-close',detail:{date:'2026-12-03',close:20}});
 context.window.dispatchEvent({type:'exposure-vix-quote',detail:{date:'2026-12-04',price:22,time:'12/04 13:31:00'}});
 assert.match(element('marketVixReading').innerHTML,/22.00/);assert.match(element('marketVixReading').innerHTML,/永豐/);
+// Phone regression: the legacy benchmark stops on Nov 6, its live quote is
+// Dec 7, and the index contains the November sessions missing from the ETF.
+state.marketHistory.data=[{date:'2026-11-06',close:92.5}];state.marketHistory.to='2026-11-06';
+state.indexHistory=[{date:'2026-11-09',close:41000},{date:'2026-12-04',close:39000}];
+context.review.live('0050',{price:91.8,date:'2026-12-07',quoteTime:Date.parse('2026-12-07T09:28:12+08:00')});
+context.window.dispatchEvent({type:'exposure-index-data',detail:state.indexHistory});
+context.review.range(1);
+assert.equal(element('marketChartDates').textContent,'2026-11-07 — 2026-12-07');
+assert.equal(element('marketChartDates').textContent,element('indexPriceDates').textContent,'different history coverage still has one date domain');
+assert.match(element('marketChart').innerHTML,/cx="292"[^>]*r="4"/,'a lone current quote stays at the right edge of the shared month');
+assert.doesNotMatch(element('marketChart').innerHTML,/2026-11-09 ·/,'missing history is never fabricated from the index');
+assert.match(element('indexPriceSvg').innerHTML,/data-from="2026-11-07" data-to="2026-12-07"/);
+for(const months of [3,6,12]){
+  context.review.range(months);
+  assert.equal(element('marketChartDates').textContent,element('indexPriceDates').textContent);
+}
+const sparse=chart.render({rows:[{date:'2026-11-09',close:100},{date:'2026-11-11',close:99}],calendar:['2026-11-09','2026-11-10','2026-11-11'],from:'2026-11-07',to:'2026-12-07',high:100,months:1,label:'0050',unit:'元',width:360});
+assert.equal((sparse.match(/<polyline/g)||[]).length,2,'missing trading sessions break the price line instead of bridging the gap');
+const legacy=JSON.stringify(state.marketHistory);
+state.benchmarkHistory={symbol:'0050',source:'臺灣證券交易所收盤日線',adjusted:false,coveredThrough:'2026-12-04',data:[{date:'2026-11-09',close:97.45},{date:'2026-12-04',close:93}]};
+context.review.range(1);
+assert.match(element('marketChart').innerHTML,/2026-11-09 · 97.45/,'verified exchange closes restore missing benchmark history');
+assert.equal(JSON.stringify(state.marketHistory),legacy,'legacy adjusted history remains separate from exchange closes');
+assert.match(element('marketSourceText').textContent,/未還原/);
 context.window.dispatchEvent({type:'exposure-index-data',detail:[]});assert.equal(element('indexPriceSvg').textContent,'');
-state.marketHistory=null;context.review.render();assert.match(element('marketChart').innerHTML,/等待歷史/);
+state.marketHistory=null;state.benchmarkHistory=null;context.review.render();assert.match(element('marketChart').innerHTML,/等待歷史/);
 for(const width of [260,360,520]){
   const svg=chart.render({rows:[{date:'2026-12-04',close:80}],high:100,months:1,label:'0050',unit:'元',width});
   assert.match(svg,new RegExp(`viewBox="0 0 ${width} 218"`));assert.doesNotMatch(svg,/NaN|Infinity/);assert.match(svg,/-20%/);

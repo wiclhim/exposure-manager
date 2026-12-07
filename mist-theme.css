@@ -1,18 +1,18 @@
 /* Existing application behavior lives in the legacy layer; this layer owns the
    warm paper ledger × mist white, wine red and warm gold visual system. */
-@import url('/install.css?v=43186d47b238939064ef') layer(legacy);
-@import url('/styles.css?v=43186d47b238939064ef') layer(legacy);
-@import url('/settings.css?v=43186d47b238939064ef') layer(legacy);
-@import url('/rebalance.css?v=43186d47b238939064ef') layer(legacy);
-@import url('/beta-card.css?v=43186d47b238939064ef') layer(legacy);
-@import url('/rebalance-display.css?v=43186d47b238939064ef') layer(legacy);
-@import url('/rebalance-display-final.css?v=43186d47b238939064ef') layer(legacy);
-@import url('/page-colors.css?v=43186d47b238939064ef') layer(legacy);
-@import url('/index-signals.css?v=43186d47b238939064ef') layer(legacy);
-@import url('/overheat.css?v=43186d47b238939064ef') layer(legacy);
-@import url('/margin.css?v=43186d47b238939064ef');
-@import url('/mobile-layout.css?v=43186d47b238939064ef') layer(legacy);
-@import url('/cnn-sentiment.css?v=43186d47b238939064ef');
+@import url('/install.css?v=ebc5d83ab37b902090e0') layer(legacy);
+@import url('/styles.css?v=ebc5d83ab37b902090e0') layer(legacy);
+@import url('/settings.css?v=ebc5d83ab37b902090e0') layer(legacy);
+@import url('/rebalance.css?v=ebc5d83ab37b902090e0') layer(legacy);
+@import url('/beta-card.css?v=ebc5d83ab37b902090e0') layer(legacy);
+@import url('/rebalance-display.css?v=ebc5d83ab37b902090e0') layer(legacy);
+@import url('/rebalance-display-final.css?v=ebc5d83ab37b902090e0') layer(legacy);
+@import url('/page-colors.css?v=ebc5d83ab37b902090e0') layer(legacy);
+@import url('/index-signals.css?v=ebc5d83ab37b902090e0') layer(legacy);
+@import url('/overheat.css?v=ebc5d83ab37b902090e0') layer(legacy);
+@import url('/margin.css?v=ebc5d83ab37b902090e0');
+@import url('/mobile-layout.css?v=ebc5d83ab37b902090e0') layer(legacy);
+@import url('/cnn-sentiment.css?v=ebc5d83ab37b902090e0');
 
 :root {
   --paper:#F5F4F0; --white:#FDFCFA; --sidebar-bg:#F8F7F4; --surface-soft:#F0EEE8; --surface-warm:#FAF6ED;
