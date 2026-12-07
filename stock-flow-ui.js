@@ -115,9 +115,10 @@
     return svg(width,height,left,'盤中股價、成交量加權均價與每分鐘成交量',content+guide(width,left,8,height-1));
   }
   function largeChart(rows,width,height,left){
-    const values=rows.map(r=>r[3]-r[4]),max=Math.max(1,...values.map(Math.abs)),zero=height/2,scale=Math.max(1,height/2-7)/max,bw=Math.max(.7,(width-left-10)/271*.8),ticks=values.some(Boolean)?[max,0,-max]:[0];
-    let content=verticals(width,left,2,height-2)+ticks.map(n=>`<line class="${n===0?'flow-zero':'flow-grid'}" x1="${left}" x2="${width-10}" y1="${zero-n*scale}" y2="${zero-n*scale}"/><text x="${left-7}" y="${zero-n*scale+4}" text-anchor="end">${num(n)}</text>`).join('');
-    content+=rows.map((r,i)=>`<rect class="${values[i]>=0?'flow-buy-bar':'flow-sell-bar'}" x="${coord(width,left,r[0])-bw/2}" y="${Math.min(zero,zero-values[i]*scale)}" width="${bw}" height="${Math.abs(values[i])*scale}"/>`).join('');
+    const values=rows.map(r=>r[3]-r[4]),high=Math.max(0,...values),low=Math.min(0,...values),span=high-low,top=7,bottom=height-7;
+    const y=value=>span?top+(high-value)/span*(bottom-top):height/2,zero=y(0),bw=Math.max(.7,(width-left-10)/271*.8),ticks=[...new Set([high,0,low])];
+    let content=verticals(width,left,2,height-2)+ticks.map(n=>`<line class="${n===0?'flow-zero':'flow-grid'}" x1="${left}" x2="${width-10}" y1="${y(n)}" y2="${y(n)}"/><text x="${left-7}" y="${y(n)+4}" text-anchor="end">${num(n)}</text>`).join('');
+    content+=rows.map((r,i)=>`<rect class="${values[i]>=0?'flow-buy-bar':'flow-sell-bar'}" x="${coord(width,left,r[0])-bw/2}" y="${Math.min(zero,y(values[i]))}" width="${bw}" height="${Math.abs(y(values[i])-zero)}"/>`).join('');
     return svg(width,height,left,'大戶每分鐘買賣超，單位張',content+guide(width,left,2,height-2));
   }
   function smallChart(rows,values,width,height,left){

@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8" />
-  <meta name="app-version" content="ebc5d83ab37b902090e0" />
+  <meta name="app-version" content="f74df27d40ad4e8470ea" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#F5F4F0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -15,8 +15,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/mist-theme.css?v=ebc5d83ab37b902090e0" />
-  <link rel="stylesheet" href="/stock-flow.css?v=ebc5d83ab37b902090e0" />
+  <link rel="stylesheet" href="/mist-theme.css?v=f74df27d40ad4e8470ea" />
+  <link rel="stylesheet" href="/stock-flow.css?v=f74df27d40ad4e8470ea" />
 </head>
 <body>
   <div class="app-shell">
@@ -162,22 +162,22 @@
   <div class="modal-backdrop" id="swapModal" aria-hidden="true"><div class="modal swap-modal"><div class="modal-head"><h2>再平衡標的互換</h2><button class="modal-close" data-close="swapModal">×</button></div><form id="swapForm"><label>欲替換的原持股<select id="swapFrom" required></select></label><div class="swap-arrow">↓ 替換為 ↓</div><div class="form-grid"><label>新標的代號<input id="swapSymbol" required maxlength="12" placeholder="例如 00631L" /></label><label>新標的名稱<input id="swapName" placeholder="例如 元大台灣50正2" /></label><label>新標的 Beta<input id="swapBeta" type="number" min="-5" max="10" step="0.05" value="2" required /></label><label>新標的目前價格<input id="swapPrice" type="number" min="0" step="0.01" value="0" required /></label></div><button type="button" class="secondary-button small" id="fetchSwapQuoteBtn">↻ 取得新標的報價</button><div class="field-note" id="swapQuoteStamp">尚未取得新標的報價</div><div class="swap-mode"><div class="field-caption">互換計算方式</div><label class="radio-card"><input type="radio" name="swapMode" value="value" checked /><span><strong>保留原持股市值</strong><small>換入後的市值與原持股接近</small></span></label><label class="radio-card"><input type="radio" name="swapMode" value="beta" /><span><strong>保留原 Beta 曝險金額</strong><small>讓換入後的 Beta × 市值與原持股相同</small></span></label></div><div class="swap-preview" id="swapPreview"><span>輸入標的與價格後，這裡會顯示互換結果。</span></div><div class="modal-note">此功能只修改本工具中的持股模型，不會實際賣出或買進。若新標的已在持股中，系統會合併數量並以新標的目前價格估算合併成本。</div><div class="modal-actions"><span></span><button type="button" class="secondary-button" data-close="swapModal">取消</button><button type="submit" class="primary-button">確認互換標的</button></div></form></div></div>
   <div class="toast" id="toast" role="status"></div>
   <dialog id="installHelp" class="install-help" aria-labelledby="installHelpTitle"><h2 id="installHelpTitle">安裝「曝險管理」</h2><p id="installHelpStatus" role="status">請使用 Chrome 或 Edge 開啟此網站。</p><ol><li>在網址列右側按「安裝」圖示；若沒有出現，開啟瀏覽器選單，尋找「安裝 曝險管理」或「將這個網站安裝為應用程式」。</li><li>確認安裝後，從桌面或開始功能表開啟。可在瀏覽器的 App 管理中建立桌面捷徑。</li></ol><p>iPhone／iPad：在 Safari 分享選單選「加入主畫面」，並啟用「作為網頁 App 開啟」（若有此選項）。</p><p>請使用原本存有持股的瀏覽器安裝。若要轉移到其他裝置或瀏覽器，可在「設定 → 下載備份檔案／匯入備份檔」還原資料。行情需要網路連線。</p><button type="button" class="primary-button" id="closeInstallHelp">知道了</button></dialog>
-  <script src="/install.js?v=ebc5d83ab37b902090e0"></script>
-  <script src="/market-quotes.js?v=ebc5d83ab37b902090e0"></script>
-  <script src="/market-level-chart.js?v=ebc5d83ab37b902090e0"></script>
-  <script src="/risk-engine.js?v=ebc5d83ab37b902090e0"></script>
-  <script src="/margin-data.js?v=ebc5d83ab37b902090e0"></script>
-  <script src="/cnn-sentiment.js?v=ebc5d83ab37b902090e0"></script>
-  <script src="/stock-flow-data.js?v=ebc5d83ab37b902090e0"></script>
-  <script src="/app.js?v=ebc5d83ab37b902090e0"></script>
-  <script src="/risk-policy.js?v=ebc5d83ab37b902090e0"></script>
-  <script src="/overheat-ui.js?v=ebc5d83ab37b902090e0"></script>
-  <script src="/index-price-chart.js?v=ebc5d83ab37b902090e0"></script>
-  <script src="/margin-ui.js?v=ebc5d83ab37b902090e0"></script>
-  <script src="/cnn-sentiment-ui.js?v=ebc5d83ab37b902090e0"></script>
-  <script src="/index-signals-ui.js?v=ebc5d83ab37b902090e0"></script>
-  <script src="/strategy-report-ui.js?v=ebc5d83ab37b902090e0"></script>
-  <script src="/execution-report-ui.js?v=ebc5d83ab37b902090e0"></script>
-  <script src="/stock-flow-ui.js?v=ebc5d83ab37b902090e0"></script>
+  <script src="/install.js?v=f74df27d40ad4e8470ea"></script>
+  <script src="/market-quotes.js?v=f74df27d40ad4e8470ea"></script>
+  <script src="/market-level-chart.js?v=f74df27d40ad4e8470ea"></script>
+  <script src="/risk-engine.js?v=f74df27d40ad4e8470ea"></script>
+  <script src="/margin-data.js?v=f74df27d40ad4e8470ea"></script>
+  <script src="/cnn-sentiment.js?v=f74df27d40ad4e8470ea"></script>
+  <script src="/stock-flow-data.js?v=f74df27d40ad4e8470ea"></script>
+  <script src="/app.js?v=f74df27d40ad4e8470ea"></script>
+  <script src="/risk-policy.js?v=f74df27d40ad4e8470ea"></script>
+  <script src="/overheat-ui.js?v=f74df27d40ad4e8470ea"></script>
+  <script src="/index-price-chart.js?v=f74df27d40ad4e8470ea"></script>
+  <script src="/margin-ui.js?v=f74df27d40ad4e8470ea"></script>
+  <script src="/cnn-sentiment-ui.js?v=f74df27d40ad4e8470ea"></script>
+  <script src="/index-signals-ui.js?v=f74df27d40ad4e8470ea"></script>
+  <script src="/strategy-report-ui.js?v=f74df27d40ad4e8470ea"></script>
+  <script src="/execution-report-ui.js?v=f74df27d40ad4e8470ea"></script>
+  <script src="/stock-flow-ui.js?v=f74df27d40ad4e8470ea"></script>
 </body>
 </html>
