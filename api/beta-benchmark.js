@@ -12,16 +12,23 @@ function day(value){
 }
 function number(value){const s=String(value).replaceAll(',','').trim();if(!/^\d+(\.\d+)?$/.test(s))throw Error('0050企業行動參考價無法確認');return Number(s);}
 async function readJson(url){
- const response=await fetch(url,{signal:AbortSignal.timeout(4500)});
- if(!response.ok)throw Error('0050企業行動來源暫不可用');
- const text=await response.text();if(text.length>8*1024*1024)throw Error('0050企業行動回應過大');
- const body=JSON.parse(text);if(String(body.stat).toLowerCase()!=='ok'||!Array.isArray(body.data))throw Error('0050企業行動資料無法確認');
- return {body,source:{url,sha256:crypto.createHash('sha256').update(text).digest('hex')}};
+ for(let attempt=0;attempt<2;attempt++){
+  try{
+   const response=await fetch(url,{signal:AbortSignal.timeout(8000)});
+   if(!response.ok){const e=Error('0050企業行動來源暫不可用');e.retryable=[500,502,503,504].includes(response.status);throw e;}
+   const text=await response.text();if(text.length>8*1024*1024)throw Error('0050企業行動回應過大');
+   const body=JSON.parse(text);if(String(body.stat).toLowerCase()!=='ok'||!Array.isArray(body.data))throw Error('0050企業行動資料無法確認');
+   return {body,source:{url,sha256:crypto.createHash('sha256').update(text).digest('hex')}};
+  }catch(error){
+   if(attempt===1||!error.retryable&&!['TimeoutError','AbortError'].includes(error.name))throw error;
+   await new Promise(resolve=>setTimeout(resolve,500));
+  }
+ }
 }
 async function actions(from,to){
  const jobs=[];
  for(let year=Number(from.slice(0,4));year<=Number(to.slice(0,4));year++){
-  const params=new URLSearchParams({startDate:year+'0101',endDate:Math.min(Number(to.replaceAll('-','')),year*10000+1231).toString(),response:'json'});
+  const params=new URLSearchParams({startDate:Math.max(Number(from.replaceAll('-','')),year*10000+101).toString(),endDate:Math.min(Number(to.replaceAll('-','')),year*10000+1231).toString(),response:'json'});
   jobs.push({kind:'dividend',url:'https://www.twse.com.tw/rwd/zh/exRight/TWT49U?'+params});
  }
  jobs.push({kind:'split',url:'https://www.twse.com.tw/rwd/zh/split/TWTCAU?'+new URLSearchParams({startDate:from.replaceAll('-',''),endDate:to.replaceAll('-',''),response:'json'})});
@@ -41,10 +48,19 @@ async function actions(from,to){
 async function load(){
  const now=new Date(),taipei=new Date(now.getTime()+8*3600000),key=taipei.toISOString().slice(0,10)+':'+(taipei.getUTCHours()*60+taipei.getUTCMinutes()>=825);
  if(cached?.key===key&&Date.now()-cached.at<cached.ttl)return cached.data;
- let result,status;
- await benchmarkHistory({method:'GET',query:{symbol:'0050'}},{setHeader(){},status(code){status=code;return this},json(body){result=body;return this}});
- if(status!==200||!Array.isArray(result?.data))throw Error(result?.error||'0050日線尚未齊備');
- const corporate=await actions(result.from,result.to);
+ const end=new Date(taipei);if(end.getUTCHours()*60+end.getUTCMinutes()<825)end.setUTCDate(end.getUTCDate()-1);
+ const start=new Date(end);start.setUTCDate(start.getUTCDate()-364);const from=start.toISOString().slice(0,10),to=end.toISOString().slice(0,10);
+ const history=async()=>{
+  let result,status;
+  await benchmarkHistory({method:'GET',query:{symbol:'0050'}},{setHeader(){},status(code){status=code;return this},json(body){result=body;return this}});
+  if(status!==200||!Array.isArray(result?.data))throw Error(result?.error||'0050日線尚未齊備');
+  return result;
+ };
+ const [prices,adjustments]=await Promise.allSettled([history(),actions(from,to)]);
+ if(prices.status!=='fulfilled'){console.warn('beta-benchmark-failure',{stage:'daily_prices',kind:prices.reason?.name});throw prices.reason;}
+ if(adjustments.status!=='fulfilled'){console.warn('beta-benchmark-failure',{stage:'corporate_actions',kind:adjustments.reason?.name});throw Error('0050官方企業行動資料暫不可用，稍後重試');}
+ const result=prices.value,corporate=adjustments.value;
+ if(result.from!==from||result.to!==to)throw Error('0050收盤查詢日期已切換，稍後重試');
  const linked=linkPrices(result.data,corporate.events),data=calculate(linked).map((r,i)=>({...r,rawClose:linked[i].rawClose}));
  if(!data.at(-1)?.ma120)throw Error('0050 MA120暖機不足120筆');
  const output={symbol:'0050',adjusted:true,basis:'企業行動參考價銜接，均線換算至最新收盤價格基準',source:'證交所收盤與官方企業行動',
