@@ -27,7 +27,7 @@ function simulate(rows,id,start,end,baseline=1.3,costScale=1,execution='gradual'
   const days=(Date.parse(rows[end-1].date)-Date.parse(rows[start].date))/86400000;
   const cagr=days>0?Math.pow(nav,365.25/days)-1:0;
   const fullMonths=[...months.values()].slice(1,-1);const positive=fullMonths.filter(m=>m.last>m.first).length;
-  return {id,name:id==='recoveryHeat'?'趨勢修復＋高檔轉弱防守':MODELS.find(m=>m.id===id).name,execution,initialBeta,from:rows[start].date,to:rows[end-1].date,totalReturn:nav-1,cagr,maxDrawdown,calmar:cagr/Math.max(.01,maxDrawdown),positiveMonths:positive,monthCount:fullMonths.length,positiveMonthRate:fullMonths.length?positive/fullMonths.length:null,rebalances:trades,costPerInitialCapital:costs,turnover,curve,tradeLog};
+  return {id,name:id==='recoveryHeat'?'趨勢修復＋高檔轉弱防守':MODELS.find(m=>m.id===id)?.name||id,execution,initialBeta,from:rows[start].date,to:rows[end-1].date,totalReturn:nav-1,cagr,maxDrawdown,calmar:cagr/Math.max(.01,maxDrawdown),positiveMonths:positive,monthCount:fullMonths.length,positiveMonthRate:fullMonths.length?positive/fullMonths.length:null,rebalances:trades,costPerInitialCapital:costs,turnover,curve,tradeLog};
 }
 function compareOverheat(index,core,lever){
  const rows=align(index,core,lever),start=rows.findIndex((r,i)=>i>0&&rows[i-1].studyReady),end=rows.length;

@@ -1822,7 +1822,13 @@
     }
     if (shioajiEnabled) void refreshQuotes();
   }
-  window.exposureRiskBridge={getTarget:()=>Number(state.settings.targetBeta),setTarget:value=>{if(!Number.isFinite(value)||value<0||value>5)return;saveFamiliarValue('targetBeta',value);renderSettings();notify('已更新目標 Beta，請至再平衡頁確認調整。');}};
+  window.exposureRiskBridge={getTarget:()=>Number(state.settings.targetBeta),setTarget:value=>{if(!Number.isFinite(value)||value<0||value>5)return;saveFamiliarValue('targetBeta',value);renderSettings();notify('已更新目標 Beta，請至再平衡頁確認調整。');},getReachability:value=>{
+    const core=groupWeights('core'),lever=groupWeights('lever');
+    const corePct=core.length?Math.max(0,Math.min(100,Number(state.settings.coreTarget||0)))/100:0;
+    const min=corePct*core.reduce((sum,x)=>sum+x.weight*Number(x.h.beta||0),0),leverBeta=lever.reduce((sum,x)=>sum+x.weight*Number(x.h.beta||0),0);
+    const max=min+(1-corePct)*Math.max(0,leverBeta),achievable=leverBeta>0?min+Math.max(0,Math.min(1-corePct,(value-min)/leverBeta))*leverBeta:min;
+    return {min,max,achievable,canReach:Number.isFinite(value)&&Math.abs(achievable-value)<=.005};
+  }};
   window.exposureIndexHistory = {
     read: () => state.indexHistory,
     merge(rows) {

@@ -1,4 +1,4 @@
-(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.RiskPolicy=factory();})(typeof globalThis!=='undefined'?globalThis:this,function(){
+(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory(require('./benchmark-trend'));else root.RiskPolicy=factory(root.BenchmarkTrend);})(typeof globalThis!=='undefined'?globalThis:this,function(BenchmarkTrend){
 'use strict';
 const POLICY_VERSION='overheat-v1';
 function heatSignals(input){
@@ -61,11 +61,11 @@ function decorate(input){
 
 function executionStep(current,ceiling,execution='gradual',daysSinceApplied=Infinity){
  const direction=current>ceiling+.005?'decrease':current<ceiling-.005?'increase':'hold';
- const next=Math.round((direction==='decrease'?(execution==='fastDown'?ceiling:Math.max(ceiling,current-.1)):direction==='increase'?Math.min(ceiling,current+.1):current)*100)/100;
- const cooldown=daysSinceApplied===0||(daysSinceApplied<5&&!(execution==='fastDown'&&direction==='decrease'));
+ const next=Math.round((execution==='signal'?ceiling:direction==='decrease'?(execution==='fastDown'?ceiling:Math.max(ceiling,current-.1)):direction==='increase'?Math.min(ceiling,current+.1):current)*100)/100;
+ const cooldown=daysSinceApplied===0||(daysSinceApplied<5&&execution!=='signal'&&!(execution==='fastDown'&&direction==='decrease'));
  return {next,direction,cooldown,canApply:direction!=='hold'&&!cooldown,execution};
 }
-function recommendation(rows,baseline,current,model='recovery',execution='gradual',daysSinceApplied=Infinity,overheatEnabled=true){
+function recommendation(rows,baseline,current,model='recovery',execution='gradual',daysSinceApplied=Infinity,overheatEnabled=true,benchmark={mode:'off'}){
  const data=rows.at(-1)?.heat?rows:decorate(rows),last=data.at(-1);
  if(!last?.studyReady)throw new Error('MA200 暖機資料不足，暫不產生建議');
  const baseMultiplier=last.targets[model]??last.targets.recovery;
@@ -74,7 +74,10 @@ function recommendation(rows,baseline,current,model='recovery',execution='gradua
  const ceiling=Math.round(baseline*multiplier*100)/100;
  const reasons=[...(model==='legacy'?last.reasons:last.trendReasons)];
  if(overheatEnabled&&last.heat.level>0)reasons.push(`高檔轉弱防守第 ${last.heat.level} 級（${(last.heat.multiplier*100).toFixed(0)}% 上限）`);
- return {stage,multiplier,baseMultiplier,overheatEnabled,heat:last.heat,policyVersion:POLICY_VERSION,ceiling,...executionStep(current,ceiling,execution,daysSinceApplied),date:last.date,model,repair:last.repair,reasons};
+ const original={stage,multiplier,baseMultiplier,overheatEnabled,heat:last.heat,policyVersion:POLICY_VERSION,ceiling,date:last.date,model,repair:last.repair,reasons};
+ const combined=BenchmarkTrend?BenchmarkTrend.combine(original,{...benchmark,baseline,current}):original;
+ const action=executionStep(current,combined.ceiling,execution,daysSinceApplied);
+ return {...combined,...action,canApply:action.canApply&&combined.benchmark?.ready!==false};
 }
 return {decorate,recommendation,executionStep,heatSignals,POLICY_VERSION};
 });

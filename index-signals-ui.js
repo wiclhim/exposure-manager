@@ -7,7 +7,8 @@
   let range=60,live=window.exposureIndexQuote?.(),loading=false,lastFetch=0,historyVersion=0;
   let liveBar=MarketQuotes.shioajiIndexBar(live), closingBar=liveBar?.closed?liveBar:null, signalRows=null;
   let indicatorRows = [], indicatorDate = null;
-  if(config.baselinePreset!=='1.30'){config.baseline=1.3;config.baselinePreset='1.30';localStorage.setItem(KEY,JSON.stringify(config));}
+  if(window.BetaDefaults){config=window.BetaDefaults.migrate(config);localStorage.setItem(KEY,JSON.stringify(config));}
+  else if(config.baselinePreset!=='1.30'){config.baseline=1.3;config.baselinePreset='1.30';localStorage.setItem(KEY,JSON.stringify(config));}
   const panel=document.createElement('article');panel.className='panel index-signals-panel';
   panel.innerHTML='<div class="panel-top"><h2>Beta 調整建議</h2><button class="secondary-button small" id="indexSignalsRefresh">更新指數</button></div><p id="indexSignalsStatus">正在取得加權指數日線…</p><p id="indexSignalsLive" hidden></p><p id="indexSignalsPreview" hidden></p><div id="indexSignalsContent"></div><details id="betaHistoryDetails" class="beta-fold"><summary>歷史驗證與比較</summary><p class="beta-note">試行規則可能增加交易成本或錯過漲幅，過去的回測結果不代表未來表現。</p><div id="betaHeatComparison"></div><div id="betaHistoryReports"></div></details>';
   document.querySelector('#page-overview .overview-grid').append(panel);
@@ -19,9 +20,20 @@
   function adviceFor(rows){
     const current=Number(window.exposureRiskBridge?.getTarget()??1),base=Number(config.baseline??1.3);
     const daysSinceApplied=MarketQuotes.tradingDaysSince(rows,config.appliedDate);
-    const execution=config.execution==='fastDown'?'fastDown':'gradual',model=config.model||'recovery';
-    const advice=RiskPolicy.recommendation(rows,base,current,model,execution,daysSinceApplied,config.overheatEnabled!==false);
+    const execution=['fastDown','signal'].includes(config.execution)?config.execution:'gradual',model=config.model||'recovery';
+    const mode=['ma120Core','ma120Base','combinedCore','combinedBase','combinedHalf'].includes(config.benchmarkMode)?config.benchmarkMode:'off';
+    const market=window.exposureBenchmarkTrend?.read(rows.at(-1)?.date)||{};
+    const advice=RiskPolicy.recommendation(rows,base,current,model,execution,daysSinceApplied,config.overheatEnabled!==false,{...market,mode});
+    if(window.exposureRiskBridge?.getReachability){
+      advice.reachability=window.exposureRiskBridge.getReachability(advice.next);
+      if(!advice.reachability.canReach)advice.canApply=false;
+    }
     return {current,base,daysSinceApplied,execution,model,advice};
+  }
+  function benchmarkReading(advice){
+    const view=window.exposureBenchmarkTrend?.read(advice.date)||{},signal=view.signal;
+    if(!signal?.ma120)return `<p class="beta-note" role="status">0050 MA120：${escape(view.error||'等待官方收盤與企業行動資料')}。${advice.benchmark?.enabled?'資料齊備前暫停採用新建議。':'目前僅觀察，不影響原建議。'}</p>`;
+    return `<p class="beta-note">0050 ${escape(signal.date)}：調整後收盤 ${fmt(signal.close)} ／ MA120 ${fmt(signal.ma120)}，距均線 ${((signal.close/signal.ma120-1)*100).toFixed(2)}%。${advice.benchmark?.enabled?'已依所選方式納入上限。':'目前僅觀察，尚未納入上限。'}官方企業行動已銜接。</p>`;
   }
   function renderLive(){
     const reading=$('indexSignalsLive'),preview=$('indexSignalsPreview');
@@ -42,6 +54,7 @@
       return;
     }
     const {advice}=adviceFor(IndexRisk.calculate([...signalRows,liveBar]));
+    if(advice.benchmark?.ready===false){preview.textContent='0050 MA120只使用已完成日線；今日尚未有對齊資料，盤中不產生新的均線採用建議。';return;}
     preview.textContent=`即時試算 Beta ${fmt(advice.next)} · 依永豐指數與當日高低點計算，待收盤報價。`;
   }
   function chart(rows,keys,colors,limits){
@@ -134,11 +147,12 @@
     signalRows=all;
     const {current,base,daysSinceApplied,execution,model,advice}=adviceFor(all);
     const stale=staleDate(freshThrough(last.date)),cooldown=advice.cooldown;
-    const heat=advice.heat,heatActive=advice.overheatEnabled&&heat.level>0,repair=model==='recovery'&&last.repair&&last.drawdown>-20;
-    const state=heatActive?'高檔轉弱防守':advice.multiplier<1?'趨勢防守中':repair?'低檔修復中':heat.hot||heat.raw?'過熱觀察中':'趨勢平穩';
+    const pureMa=advice.benchmark?.enabled&&advice.benchmark.mode.startsWith('ma120');
+    const heat=advice.heat,heatActive=!pureMa&&advice.overheatEnabled&&heat.level>0,repair=!pureMa&&model==='recovery'&&last.repair&&last.drawdown>-20;
+    const state=advice.benchmark?.enabled&&!advice.benchmark.ready?'0050資料待補':advice.benchmark?.enabled&&!advice.benchmark.above?'0050均線防守':pureMa?'0050均線上方':heatActive?'高檔轉弱防守':advice.multiplier<1?'趨勢防守中':repair?'低檔修復中':heat.hot||heat.raw?'過熱觀察中':'趨勢平穩';
     const action=advice.direction==='hold'?'維持目標':advice.direction==='decrease'?'建議降低目標':'建議提高目標';
-    const actionText=advice.direction==='hold'?'目前目標已等於規則參考值。':advice.direction==='decrease'&&execution==='fastDown'?'向下直接到規則參考值；同一日線不重複採用。':`本次${advice.direction==='increase'?'增加':'降低'}最多 0.10，相隔至少 5 個交易日。`;
-    const notice=stale?'日線資料已超過 7 天，暫停採用建議。':cooldown?(daysSinceApplied===0?'同一日線已採用，暫停重複調整。':'距上次採用不足 5 個交易日，暫停本次調整。'):'採用後只更新目標 Beta；實際持股調整請至再平衡頁確認。';
+    const actionText=advice.direction==='hold'?'目前目標已等於規則參考值。':execution==='signal'?'本次直接到規則參考值；同一日線不重複採用，可能大幅調整曝險。':advice.direction==='decrease'&&execution==='fastDown'?'向下直接到規則參考值；同一日線不重複採用。':`本次${advice.direction==='increase'?'增加':'降低'}最多 0.10，相隔至少 5 個交易日。`;
+    const notice=stale?'日線資料已超過 7 天，暫停採用建議。':advice.benchmark?.ready===false?'0050與加權指數收盤日期尚未一致或MA120待補，暫停採用。':advice.reachability&&!advice.reachability.canReach?`目前原型比例與標的可達 Beta 約 ${fmt(advice.reachability.min)}～${fmt(advice.reachability.max)}；此建議暫不可採用，請先至設定檢查原型比例與標的。`:cooldown?(daysSinceApplied===0?'同一日線已採用，暫停重複調整。':'距上次採用不足 5 個交易日，暫停本次調整。'):'採用後只更新目標 Beta；實際持股調整請至再平衡頁確認。';
     const reasons=advice.reasons.length?advice.reasons.map(escape).join('；'):'目前未符合轉弱防守條件。';
     window.dispatchEvent(new CustomEvent('exposure-index-data',{detail:all}));
     renderLive();
@@ -148,20 +162,23 @@
         <div class="beta-targets"><div><span>目前目標</span><strong>${fmt(current)}</strong></div><span class="beta-target-arrow" aria-hidden="true">→</span><div><span>本次建議</span><strong>${fmt(advice.next)}</strong></div></div>
         <p class="beta-reference">規則參考 <strong>${fmt(advice.ceiling)}</strong> ＝ 基準 ${fmt(base)} × ${(advice.multiplier*100).toFixed(0)}%</p>
         <p class="beta-reasons">${reasons}</p>
-        <div class="beta-signal-states"><div><span>${model==='legacy'?'原始防守':'趨勢防守'}</span><strong>${advice.stage} / 3 級</strong></div><div><span>高檔防守</span><strong>${advice.overheatEnabled?heat.level+' / 2 級':'已關閉'}</strong></div><div><span>低檔修復</span><strong>${model!=='recovery'?'未啟用':repair?'條件符合':'等待轉強'}</strong></div></div>
+        <div class="beta-signal-states beta-with-benchmark"><div><span>${model==='legacy'?'原始防守':'趨勢防守'}</span><strong>${pureMa?'僅觀察':advice.stage+' / 3 級'}</strong></div><div><span>高檔防守</span><strong>${pureMa?'僅觀察':advice.overheatEnabled?heat.level+' / 2 級':'已關閉'}</strong></div><div><span>低檔修復</span><strong>${pureMa?'僅觀察':model!=='recovery'?'未啟用':repair?'條件符合':'等待轉強'}</strong></div><div><span>0050 MA120</span><strong>${!advice.benchmark?.enabled?'僅觀察':!advice.benchmark.ready?'資料待補':advice.benchmark.above?'收盤在線上':'收盤在線下'}</strong></div></div>
+        ${benchmarkReading(advice)}
         <p class="beta-action-note">${actionText}</p>
         <button class="primary-button" id="indexApplyBeta" ${stale||!advice.canApply?'disabled':''}>採用收盤建議 Beta ${fmt(advice.next)}</button>
         <p class="beta-note" role="status">${notice}</p>
       </section>
       <p class="beta-note beta-trial-note">趨勢、高檔與低檔訊號已合併；兩種防守取較低上限。試行規則可能增加交易、錯過漲幅，歷史比較未證明一定更好。</p>
       <details id="betaSettingsDetails" class="beta-fold"><summary>設定與規則</summary>
-        <div class="beta-settings-grid"><label>基準 Beta<input id="indexBaseline" type="number" min="0" max="5" step="0.1" value="${base}"></label><label>Beta 調整方式<select id="indexExecutionMode" aria-label="Beta 調整方式"><option value="gradual">雙向分段調整（預設）</option><option value="fastDown">確認後快降、分段回補（試行）</option></select></label><label>趨勢與修復策略<select id="indexPolicyModel"><option value="recovery">趨勢防守＋低檔轉強回補（試行）</option><option value="trend">MA60／MA200 趨勢版</option><option value="legacy">原始防守版</option></select></label><label class="heat-toggle"><input id="indexOverheatEnabled" type="checkbox" ${advice.overheatEnabled?'checked':''}>加入高檔轉弱防守（試行）</label></div>
+        <div class="beta-settings-grid"><label>基準 Beta<input id="indexBaseline" type="number" min="0" max="5" step="0.1" value="${base}"></label><label>Beta 調整方式<select id="indexExecutionMode" aria-label="Beta 調整方式"><option value="gradual">雙向分段調整（原設定）</option><option value="fastDown">確認後快降、分段回補（本次預設）</option><option value="signal">直接到規則上限（試行）</option></select></label><label>趨勢與修復策略<select id="indexPolicyModel"><option value="recovery">趨勢防守＋低檔轉強回補（試行）</option><option value="trend">MA60／MA200 趨勢版</option><option value="legacy">原始防守版</option></select></label><label class="heat-toggle"><input id="indexOverheatEnabled" type="checkbox" ${advice.overheatEnabled?'checked':''}>加入高檔轉弱防守（試行）</label><label>0050 MA120 曝險方式<select id="indexBenchmarkMode"><option value="off">只觀察（保留原建議）</option><option value="ma120Core">MA120：站上Beta≤1，跌破歸零</option><option value="ma120Base">MA120：站上基準，跌破歸零</option><option value="combinedCore">整合：Beta≤1，跌破歸零</option><option value="combinedBase">整合：跌破歸零</option><option value="combinedHalf">整合：跌破保留半曝險</option></select></label></div>
+        <div class="beta-preset-actions"><button type="button" class="secondary-button small" id="indexMa120Preset">載入MA120低曝險對照</button><button type="button" class="secondary-button small" id="indexStudyPreset">回到本次預設配方</button></div>
+        <p class="beta-note">載入配方只更改研究設定；仍須按「採用收盤建議」才改目標。研究以基準Beta1.30比較，自訂基準與實際持股不代表已驗證。MA120獨立模式不套用其他防守；整合模式取較低上限。</p>
         <p class="beta-note">設定只會保存在這台裝置的瀏覽器；更改設定不會直接改動目標或持股。</p>
         <details id="betaRulesDetails" class="beta-nested-fold"><summary>完整判斷規則與限制</summary>
           <h4>趨勢防守與低檔修復</h4><p>收盤低於 MA60 為 1 級，低於 MA200 為 2 級，低於 MA200 且 MA60 低於 5 日前為 3 級；近 252 筆最高收盤回檔達 20% 亦為 3 級。轉弱連續 2 日確認，改善連續 3 日逐級恢復，對應基準 Beta 的 100%／85%／65%／50%。</p>
           <p>低檔修復需最近 10 日 K 曾低於 30，且 K 高於 D 並上升、RSI 上升、MACD 柱連續兩日改善、收盤回到 MA20 之上，並未回檔達 20%，才暫時回補一級。低 KD 本身不加碼，回補不越過高檔防守上限。</p>
           ${ExposureOverheatUI.rules()}
-          <h4>調整方式與原始策略</h4><p>分段模式雙向每次最多 0.10、相隔 5 個交易日；快降模式向下直接到規則參考值，可略過五日冷卻，向上仍每次最多 0.10、相隔 5 日。同一日線不重複採用。</p>
+          <h4>0050均線與調整方式</h4><p>MA120使用120筆已完成0050收盤，按官方除息／分割參考價銜接，避免企業行動造成假跌破。站上才開啟，等於或低於均線視為防守。獨立模式以基準或Beta1為上限、線下歸零；整合模式與原規則取較低上限，可選線下歸零或基準的一半。新訊號資料未齊、日期不同或目前配置無法達標時停用採用。</p><p>分段模式雙向每次最多 0.10、相隔 5 個交易日；快降模式向下直接到規則參考值，可略過五日冷卻，向上仍每次最多 0.10、相隔 5 日。「直接到規則上限」雙向不分段，只保留同一日線不重複採用；可能有較大換手與來回切換。</p>
           <p>原始防守版：K &lt; D 且 K &lt; 50、RSI &lt; 45、DIF &lt; 0 且 MACD 柱 &lt; 0 各一分；低於 MA60 至少 2 級，近一年收盤回檔達 20% 為 3 級。同樣經 2 日轉弱與 3 日改善確認。</p>
           <p>KD(9,3,3) 起始 50，RSI14 採 Wilder 平滑，MACD(12,26,9) 柱為 DIF−訊號、不乘 2。收盤建議優先使用永豐的收盤報價及當日高低點，歷史日線由證交所提供。資料超過 7 天停用。採用僅更改目標、不會下單；請檢查原型比例與可達 Beta。策略設定存在此瀏覽器，不包含於投組備份。</p>
         </details>
@@ -181,6 +198,16 @@
     $('indexOverheatEnabled').addEventListener('change',e=>{config.overheatEnabled=e.target.checked;save();render();});
     $('indexExecutionMode').value=execution;
     $('indexExecutionMode').addEventListener('change',e=>{config.execution=e.target.value;save();render();});
+    $('indexBenchmarkMode').value=advice.benchmark?.mode||'off';
+    $('indexBenchmarkMode').addEventListener('change',e=>{config.benchmarkMode=e.target.value;save();render();});
+    $('indexMa120Preset').addEventListener('click',()=>{config.benchmarkMode='ma120Core';config.execution='signal';save();render();});
+    const studyPreset=window.exposureMa120Study?.passed&&window.exposureMa120Study.selection?.candidate;
+    $('indexStudyPreset').disabled=!studyPreset;
+    $('indexStudyPreset').addEventListener('click',()=>{
+      if(!studyPreset)return;
+      config.benchmarkMode=studyPreset.target==='recoveryHeat'?'off':studyPreset.target;
+      config.execution=studyPreset.execution;config.model='recovery';config.overheatEnabled=true;save();render();
+    });
     $('indexPolicyModel').value=model;
     $('indexPolicyModel').addEventListener('change',e=>{config.model=e.target.value;save();render();});
     $('indexBaseline').addEventListener('change',e=>{const v=Number(e.target.value);if(Number.isFinite(v)&&v>=0&&v<=5){config.baseline=v;save();render();}});
@@ -240,6 +267,7 @@
   });
   $('indexSignalsRefresh').addEventListener('click',()=>{
     void window.exposureRefreshIndexQuote?.();
+    void window.exposureBenchmarkTrend?.refresh(true);
     void refresh();
   });
   window.addEventListener('exposure-index-quote',event=>{
@@ -256,6 +284,8 @@
   window.addEventListener('online',()=>{lastFetch=0;refreshCloseIfDue();});
   setInterval(refreshCloseIfDue,300000);
   window.addEventListener('exposure-target-changed',render);
+  window.addEventListener('exposure-ma120-updated',()=>{if(historyStore.read().length)render();});
+  window.addEventListener('exposure-ma120-study-ready',()=>{if(historyStore.read().length)render();});
   window.addEventListener('exposure-overheat-report-ready',()=>{if(historyStore.read().length)render();});
   window.addEventListener('exposure-market-history-changed',()=>{
     historyVersion++;

@@ -1,0 +1,54 @@
+{
+  "createdAt": "2026-12-11T07:21:21.612740+08:00",
+  "sourceSha256": "10f4429af94f20cdea2df1c13151f37e1e469283ee6cbe375138a3acd43b16a0",
+  "source": "既存Fugle還原日K存檔；不呼叫Fugle API",
+  "baseline": 1.3,
+  "priorHistoryAlreadyObserved": true,
+  "independentOutOfSample": false,
+  "candidates": [
+    {
+      "id": "current",
+      "target": "recoveryHeat",
+      "execution": "gradual"
+    },
+    {
+      "id": "currentFast",
+      "target": "recoveryHeat",
+      "execution": "fastDown"
+    },
+    {
+      "id": "ma120Core",
+      "target": "ma120Core",
+      "execution": "signal"
+    },
+    {
+      "id": "ma120Base",
+      "target": "ma120Base",
+      "execution": "signal"
+    },
+    {
+      "id": "combinedCore",
+      "target": "combinedCore",
+      "execution": "signal"
+    },
+    {
+      "id": "combinedBase",
+      "target": "combinedBase",
+      "execution": "signal"
+    },
+    {
+      "id": "combinedHalf",
+      "target": "combinedHalf",
+      "execution": "fastDown"
+    },
+    {
+      "id": "combinedHalfGradual",
+      "target": "combinedHalf",
+      "execution": "gradual"
+    }
+  ],
+  "split": "MA200暖機後共同交易日的前60%訓練、後40%否決；資料已看過，不當新盲測",
+  "selection": "前段正報酬、最大回撤不高於現有整合版、Calmar不低於現有版，依Calmar選首選；後段與雙倍成本須同樣不高於現有回撤且Calmar不低於現有，否則保留原預設。不得用後段再選第二名。",
+  "methodology": "0050/00631L/現金，昨日完成訊號、今日收盤執行、隔日起承擔報酬。共同初始Beta1.30；另列1.00及1.60敏感度。不比較不同成交時點或把100%0050的績效當作Beta1.3績效。",
+  "deployment": "新訊號進入既有Beta建議卡，目標及持倉不自動變更；資料不足或日期不合時停用新建議採用。"
+}

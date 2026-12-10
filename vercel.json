@@ -13,6 +13,7 @@
   ],
   "functions": {
     "api/benchmark-history.js": { "maxDuration": 30, "regions": ["hkg1"] },
+    "api/beta-benchmark.js": { "maxDuration": 30, "regions": ["hkg1"] },
     "api/margin.js": { "maxDuration": 30, "regions": ["hkg1"] },
     "api/*.js": { "maxDuration": 15 }
   }
