@@ -49,6 +49,7 @@
       generation:value.generation,revision:value.revision,complete:value.complete===true,status:value.status,
       quoteTime:quoteTime??null,replace:value.replace!==false,bars:bars.sort((a,b)=>a[0]-b[0]),
       ...(turnover?{turnover}:{}),
+      ...(value.version===2&&['loading','waiting','partial','limit','unavailable'].includes(value.historyStatus)?{historyStatus:value.historyStatus}:{}),
       ...(value.version===2?{mode:'xq',openingPrice:value.openingPrice,limits:value.limits?{medium:value.limits.medium,large:value.limits.large,extra:value.limits.extra}:null,periodic:value.periodic===true,dispositionKnown:value.dispositionKnown===true}:{})};
   }
   function merge(previous,incoming,now=Date.now()){
@@ -60,6 +61,11 @@
     if(same&&next.revision<old.revision)return old;
     if(!next.replace&&!same)return old;
     if(next.replace){
+      // A reconnect can report an unknown opening before history arrives.
+      // Keep today's XQ snapshot intact, without assigning it to a new generation.
+      if(old.version===2&&next.version===2&&old.date===next.date&&old.bars.length&&old.limits&&!next.limits&&!next.bars.length){
+        return {...old,complete:false,status:'partial',historyStatus:next.historyStatus||'loading'};
+      }
       if(!next.bars.length&&old.bars.length&&next.date===old.date&&ruleKey(next)===ruleKey(old)&&next.status!=='ready')return {...next,bars:old.bars,...(old.turnover?{turnover:old.turnover}:{}),quoteTime:old.quoteTime,complete:false};
       return next;
     }

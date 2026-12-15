@@ -979,6 +979,7 @@
     const source = origin === SHIOAJI_NGROK ? openNgrokStream(url) : new EventSource(url);
     marketStream = source;
     marketStreamKey = key;
+    if(activeStockFlow)window.dispatchEvent(new Event('exposure-stock-flow'));
     source.onmessage = event => {
       if (marketStream !== source) return;
       let body;
@@ -996,8 +997,8 @@
         const next=StockFlowData.merge(previous,body.stockFlow);
         if(next&&JSON.stringify(next)!==JSON.stringify(previous)){
           state.stockFlowHistory[body.stockFlow.symbol]=next;persist();
-          window.dispatchEvent(new Event('exposure-stock-flow'));
         }
+        window.dispatchEvent(new Event('exposure-stock-flow'));
       }
       let changed = false;
       const quotes = normalizedShioajiQuotes(body, symbols);
@@ -1030,6 +1031,7 @@
     source.onerror = () => {
       if (marketStream !== source) return;
       shioajiStatus = origin === SHIOAJI_NGROK ? 'ngrok 連線中斷 · 正在重新連線' : '即時行情暫停 · 等待重連';
+      if(activeStockFlow)window.dispatchEvent(new Event('exposure-stock-flow'));
       $('footerUpdated').textContent = shioajiStatus;
       updateApiStatusUi();
       if (origin === SHIOAJI_NGROK) scheduleQuoteReconnect();
@@ -1863,6 +1865,7 @@
     read:symbol=>state.stockFlowHistory?.[symbol]||null,
     quote:symbol=>MarketQuotes.latestQuote([state.quoteCache?.[symbol],liveMarketQuotes.get(symbol)])||null,
     connected:()=>shioajiEnabled&&marketStream?.readyState===1,
+    connecting:()=>shioajiEnabled&&marketStream?.readyState===0,
     watch(symbol){
       if(!symbol){activeStockFlow=null;if(shioajiEnabled)connectMarketStream();return;}
       if(!StockFlowData.symbol(symbol)||!state.holdings.some(h=>h.symbol===symbol))return;

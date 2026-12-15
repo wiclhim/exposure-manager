@@ -41,4 +41,13 @@ assert.deepEqual(Flow.history(JSON.parse(JSON.stringify({'00631L':amounts})))['0
 for(const turnover of [[],null,{540:-1},{540:1.5},{540:Infinity},{540:Number.MAX_SAFE_INTEGER+1},{539:1},{'__bad':1}])assert.equal(Flow.normalize({...amounts,turnover},now),null);
 const bounded={...xq,bars:Array.from({length:271},(_,i)=>[540+i,100,100000,100000,0,0,0,0,0,0,0]),turnover:Object.fromEntries(Array.from({length:271},(_,i)=>[540+i,1e12]))};
 assert.ok(JSON.stringify(bounded).length<32768,'VWAP keeps a full session below the existing small-frame budget');
+const loading={...xq,openingPrice:null,limits:null,status:'opening_pending',historyStatus:'loading',epoch:'b'.repeat(32),generation:0,revision:0,bars:[],quoteTime:null,turnover:{},complete:false};
+const retained=Flow.merge(amounts,loading,now);
+assert.deepEqual(retained.bars,amounts.bars,'an empty XQ reconnect must not erase same-day bars');
+assert.deepEqual(Flow.averages(retained),[19,24.5]);
+assert.equal(retained.complete,false);
+assert.equal(retained.historyStatus,'loading');
+assert.equal(Flow.merge(retained,{...loading,historyStatus:'unavailable'},now).historyStatus,'unavailable');
+assert.equal(Flow.merge(retained,{...loading,date:'2026-12-05'},now).bars.length,0,'never carry a chart across trading dates');
+assert.deepEqual(Flow.merge(retained,{...xq,epoch:loading.epoch},now).bars,xq.bars,'the next full history replaces cached minutes');
 console.log('PASS: trade-weighted VWAP, corrected-minute/delta/replay math, legacy/partial data, backup amounts and bounded frames');

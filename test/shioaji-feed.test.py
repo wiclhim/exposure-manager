@@ -121,3 +121,45 @@ index_only=relay.QuoteFeed();index_only.read([relay.INDEX]);index_only.set_state
 index_only.quotes[relay.INDEX]={"symbol":relay.INDEX,"price":110,"date":"2026-11-30","quoteTime":int(close_time.replace(minute=30,second=5).timestamp()*1000)}
 assert index_only.needs_close(relay.INDEX,evening), "a 13:30 index quote is not the final 13:33 close"
 print("PASS: per-symbol freshness, broker state/re-subscription and bounded missing-close recovery")
+
+# First-open race: a quote can be current before the history worker has run.
+symbol, day = "00631L", morning.date().isoformat()
+clock = morning.replace(hour=9, minute=2)
+ns = int(clock.replace(tzinfo=timezone.utc).timestamp()) * 1_000_000_000
+history = dict(ts=[ns, ns+60_000_000_000], close=[21.59,21.52], volume=[5,10], tick_type=[1,2])
+store = relay.StockFlowStore()
+assert store.ensure(symbol, day, morning)
+empty = store.snapshot(symbol, mode="xq")
+assert not empty["bars"] and empty["historyStatus"] == "loading"
+updates = relay.chart_updates(store, empty, 1)
+store.record(SimpleNamespace(code=symbol, close=21.48, open=21.59, volume=1,
+                             total_volume=16, tick_type=1), clock+timedelta(minutes=17))
+first = next(updates)
+assert first["bars"][0][0] == 559 and first["historyStatus"] == "loading"
+assert relay.flow_delta(first, empty)["replace"]
+store.apply_history(symbol, day, history)
+ready = next(updates)
+assert ready["complete"] and [row[0] for row in ready["bars"]] == [542,543,559]
+assert relay.flow_delta(ready, first)["replace"]
+assert not store.wait_for_chart(ready, 0)
+assert not list(relay.chart_updates(store, ready, .01))
+assert sum(store.budget.values()) == 1
+updates.close()
+
+store = relay.StockFlowStore()
+store.ensure(symbol, day, morning)
+empty = store.snapshot(symbol, mode="xq")
+# Complete between reading the snapshot and starting the wait.
+store.apply_history(symbol, day, history)
+assert store.wait_for_chart(empty, 0)
+assert next(relay.chart_updates(store, empty, 1))["complete"]
+other = "00685L"
+store.ensure(other, day, morning)
+pending = store.snapshot(other, mode="xq")
+assert not store.wait_for_chart(pending, 0)
+store.apply_history(other, day, None, failed=True)
+failed = next(relay.chart_updates(store, pending, 1))
+assert relay.flow_delta(failed, pending)["historyStatus"] == "unavailable"
+assert not store.wait_for_chart(failed, 0)
+assert sum(store.budget.values()) == 2
+print("PASS: first trade, completed/failed backfill and missed-notification recovery without polling or extra history")

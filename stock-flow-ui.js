@@ -69,6 +69,24 @@
   window.addEventListener('popstate',()=>{closingHistory=false;if(dialog.open&&!history.state?.[historyKey])close(false);if(pendingOpen){const next=pendingOpen;pendingOpen=null;open(next.symbol,next.opener);}});
   window.addEventListener('exposure-holdings-changed',sync);window.addEventListener('exposure-stock-flow',schedule);window.addEventListener('exposure-stock-flow-reset',()=>close(true,false));window.addEventListener('resize',schedule);
   if(typeof ResizeObserver!=='undefined')new ResizeObserver(schedule).observe($('.flow-main'));
+  function chartStatus(data,connected,hasBars){
+    if(!connected){
+      if(bridge.connecting?.())return ['連線中','正在連線永豐行情…'];
+      return [hasBars?'離線快取':'行情未連線','尚無已儲存的走勢，請至設定確認永豐連線。'];
+    }
+    const state=data?.historyStatus||data?.status;
+    if(!hasBars){
+      if(state==='limit')return ['已達補取上限','歷史補取已達當日限制，等待後續即時成交。'];
+      if(state==='unavailable')return ['補取暫時失敗','暫時無法取得當日走勢，有新成交時會自動顯示。'];
+      if(state==='waiting')return ['等待成交','尚未收到成交，取得後會自動顯示。'];
+      return ['讀取成交中','正在載入當日走勢…'];
+    }
+    if(state==='loading')return ['同步當日走勢中'];
+    if(data.periodic)return ['分盤標的'];
+    if(!data.limits)return ['已收到成交，待開盤價分類'];
+    if(!data.complete)return [state==='unavailable'?'補取失敗 · 顯示已存走勢':'部分成交 · 20 秒更新'];
+    return [data.date===today()?'永豐 · 20 秒更新':'最近交易日 · 20 秒同步'];
+  }
   function render(){
     if(!active||!dialog.open)return;
     const holding=bridge.holdings().find(row=>row.symbol===active);if(!holding){close();return;}
@@ -78,12 +96,17 @@
     const price=rows.at(-1)?.[1]??quote?.price,move=window.MarketQuotes?.dailyMove(quote),change=Number.isFinite(price)&&move?.previousClose&&(!data||move.date===data.date)?price-move.previousClose:null;
     $('.flow-quote-price').textContent=Number.isFinite(price)?num(price):'—';$('.flow-quote-price').className='flow-quote-price '+(change==null?'':color(change));
     $('.flow-quote-change').textContent=change==null?'':`${signed(change)}（${signed(change/move.previousClose*100)}%）`;$('.flow-quote-change').className='flow-quote-change '+(change==null?'':color(change));
-    $('.flow-quote-volume').textContent=rows.length?`${data.complete?'成交':'已接收'} ${num(volume)} 張`:'等待成交資料';$('.flow-quote-time').textContent=stamp(data?.quoteTime||quote?.quoteTime);
-    const status=!connected?'離線快取':!data?'讀取成交中':data.periodic?'分盤標的':data.status==='opening_pending'?'等待開盤價':data.complete?(data.date===today()?'永豐 · 20 秒更新':'最近交易日 · 20 秒同步'):'部分成交 · 20 秒更新';
+    const [status,emptyMessage]=chartStatus(data,connected,rows.length);
+    $('.flow-quote-volume').textContent=rows.length?`${data.complete?'成交':'已接收'} ${num(volume)} 張`:'成交量 —';$('.flow-quote-time').textContent=stamp(data?.quoteTime||quote?.quoteTime);
     $('.flow-status').textContent=status;$('.flow-status').classList.toggle('flow-warning',!connected||!data?.complete||!classified);
     $('.flow-main').classList.toggle('flow-no-data',!rows.length);$('.flow-totals').hidden=!rows.length;$('.flow-charts').hidden=!rows.length;$('.flow-inspector').hidden=!rows.length;
     for(const [selector,value]of [['.flow-large-total',large],['.flow-small-total',small]]){$(selector).innerHTML=classified?`${signed(value)} <small>張</small>`:'—';$(selector).className=selector.slice(1)+' '+(classified?color(value):'');}
-    if(!rows.length){$('.flow-large-chart').replaceChildren();$('.flow-small-chart').replaceChildren();$('.flow-price-chart').innerHTML='<p class="flow-empty">'+(!connected?'已儲存的當日走勢尚無資料。請至設定連線永豐行情。':data?.status==='limit'?'歷史補取已達當日限制，等待後續即時成交。':'等待成交資料；取得後會自動顯示。')+'</p>';renderDetails(data,rows,sums,null,null,status);return;}
+    if(!rows.length){
+      $('.flow-average-key').textContent='均價待同步';
+      $('.flow-large-chart').replaceChildren();$('.flow-small-chart').replaceChildren();
+      $('.flow-price-chart').innerHTML='<p class="flow-empty">'+escape(emptyMessage)+'</p>';
+      renderDetails(data,rows,sums,null,null,status);return;
+    }
     const averages=StockFlowData.averages(data);let index=following?rows.length-1:rows.findIndex(row=>row[0]>=selected);if(index<0)index=rows.length-1;selected=rows[index][0];
     const row=rows[index],range=$('.flow-inspector input');range.max=rows.length-1;range.value=index;range.setAttribute('aria-valuetext',data.date+' '+time(selected));
     $('.flow-selected-time').textContent=time(selected);$('.flow-selected-price').textContent='股價 '+num(row[1]);$('.flow-average-reading').textContent=averages.length?`${data.complete?'均價':'已接收均價'} ${num(averages[index])}`:'均價待同步';$('.flow-average-key').textContent=averages.length?(data.complete?'當日均價':'已接收均價'):'均價待同步';

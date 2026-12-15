@@ -12,7 +12,7 @@ from queue import Empty, Queue
 import re
 import sys
 from threading import BoundedSemaphore, Lock, Thread
-from time import sleep
+from time import monotonic, sleep
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
@@ -38,6 +38,22 @@ def log_broker_event(response_code, event_code, _info, _event):
         log.info("broker event=%s response=%s", event_code, response_code)
     elif event_code == 16 and VIX in (_info or ""):
         log.info("VIX subscription acknowledged: response=%s", response_code)
+
+
+def chart_updates(store, current, interval):
+    """Use the existing SSE connection between scheduled market frames."""
+    deadline = monotonic() + interval
+    while current:
+        remaining = deadline - monotonic()
+        if remaining <= 0 or not store.wait_for_chart(current, remaining):
+            break
+        # Read only memory here. Queueing history remains on the regular path.
+        updated = store.snapshot(current["symbol"], current["threshold"], current.get("mode", "amount"))
+        if not updated or updated["date"] != current["date"]:
+            break
+        current = updated
+        yield updated
+    sleep(max(0, deadline - monotonic()))
 
 
 def allowed_request(headers, remote_host, remote_login):
@@ -473,7 +489,7 @@ def serve(keys):
                         }
                         snapshot = {**snapshot, "holdingsSync": True}
                     frame = ": heartbeat\n\n"
-                    current_flow = feed.read_flow(flow, threshold, mode) if flow else None
+                    current_flow = feed.read_flow(flow, threshold, mode) if flow and market["state"] in ("connected", "reconnecting") else None
                     changed_flow = flow_delta(current_flow, previous_flow)
                     if changed_flow:
                         snapshot = {**snapshot, "stockFlow": changed_flow}
@@ -484,7 +500,14 @@ def serve(keys):
                     previous_market = market
                     previous_flow = current_flow
                     cycle = (cycle + 1) % (HOLDINGS_INTERVAL // STREAM_INTERVAL)
-                    sleep(STREAM_INTERVAL)
+                    for updated in chart_updates(feed.flows, current_flow, STREAM_INTERVAL):
+                        change = flow_delta(updated, previous_flow)
+                        if change:
+                            # Repeat only the market envelope, never a holdings sync.
+                            extra = {**market, "stockFlow": change}
+                            self.wfile.write(("data: " + json.dumps(extra, ensure_ascii=False) + "\n\n").encode("utf-8"))
+                            self.wfile.flush()
+                        previous_flow = updated
             except OSError:
                 return
 

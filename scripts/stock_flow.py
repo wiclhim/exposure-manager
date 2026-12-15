@@ -10,7 +10,7 @@ from math import isfinite
 import os
 from pathlib import Path
 import re
-from threading import Lock
+from threading import Condition, Lock
 import uuid
 
 TAIPEI = timezone(timedelta(hours=8))
@@ -69,6 +69,7 @@ class StockFlowStore:
     def __init__(self, directory=None):
         self.directory = Path(directory) if directory else None
         self.lock = Lock()
+        self.chart_changed = Condition(self.lock)
         self.days = {}
         self.market_info = {}
         self.epoch = uuid.uuid4().hex
@@ -188,6 +189,7 @@ class StockFlowStore:
             # Reject out-of-order replays before updating the session's opening.
             if item["records"] and micros < item["records"][-1][0]:
                 return
+            had_opening = item["opening"] is not None
             try:
                 opening = float(event.open)
                 if isfinite(opening) and opening > 0 and item["opening"] is None:
@@ -209,6 +211,8 @@ class StockFlowStore:
             item["records"].append(record)
             item["revision"] += 1
             item["memo"].clear()
+            if len(item["records"]) == 1 or (not had_opening and item["opening"] is not None):
+                self.chart_changed.notify_all()
 
     def apply_history(self, code, date, data, failed=False):
         rows = [] if failed else historical_records(data, date)
@@ -236,6 +240,27 @@ class StockFlowStore:
             else:
                 item["complete"] = False
                 item["status"] = "partial" if item["records"] else "unavailable" if failed else "waiting"
+            self.chart_changed.notify_all()
+
+    def wait_for_chart(self, previous, timeout):
+        """Wake a pending chart on first data or backfill completion, never on ordinary ticks."""
+        loading = previous.get("historyStatus", previous["status"]) == "loading"
+        awaiting_open = previous["status"] == "opening_pending"
+        if previous["bars"] and not (loading or awaiting_open):
+            return False
+
+        def changed():
+            item = self.days.get(previous["symbol"])
+            if not item or item["date"] != previous["date"]:
+                return False
+            return bool((not previous["bars"] and item["records"])
+                        or (loading and not item["queued"])
+                        or (awaiting_open and item["opening"] is not None))
+
+        # Test under the same lock as the writers. History may already have
+        # arrived while the empty SSE frame was being flushed.
+        with self.chart_changed:
+            return self.chart_changed.wait_for(changed, timeout)
 
     def disconnected(self, now=None):
         now = now or datetime.now(TAIPEI)
@@ -271,6 +296,8 @@ class StockFlowStore:
                               dispositionKnown=info_date == item["date"])
                 if not limits:
                     result["status"] = "opening_pending"
+                if item["queued"] or not limits:
+                    result["historyStatus"] = "loading" if item["queued"] else item["status"]
         if cache is None:
             minutes = {}
             turnover = {}
@@ -325,12 +352,14 @@ def delta(current, previous):
     if not current:
         return None
     keys = ("version", "symbol", "date", "threshold", "epoch", "generation")
-    if not previous or any(current[key] != previous[key] for key in keys) or current.get("openingPrice") != previous.get("openingPrice"):
+    if (not previous or any(current[key] != previous[key] for key in keys)
+            or current.get("openingPrice") != previous.get("openingPrice")
+            or (not previous["bars"] and (current["bars"] or current.get("historyStatus") != previous.get("historyStatus")))):
         return current
     old = {bar[0]: bar for bar in previous["bars"]}
     changed = [bar for bar in current["bars"] if old.get(bar[0]) != bar or
                current.get("turnover", {}).get(bar[0]) != previous.get("turnover", {}).get(bar[0])]
-    if not changed and all(current.get(key) == previous.get(key) for key in ("revision", "complete", "status", "periodic", "dispositionKnown")):
+    if not changed and all(current.get(key) == previous.get(key) for key in ("revision", "complete", "status", "historyStatus", "periodic", "dispositionKnown")):
         return None
     result = {**current, "replace": False, "bars": changed}
     if "turnover" in current:
