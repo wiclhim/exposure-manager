@@ -25,6 +25,31 @@ api.range(60);assert.equal(element('marginCursor').value,59,'a selection outside
 api.range(252);assert.match(element('marginContent').innerHTML,/id="marginCursor"[^>]+max="149"/);api.inspect(50);const selected=element('marginInspect').textContent;api.renderMargin(stored);assert.equal(element('marginInspect').textContent,selected,'updates preserve an inspected date');
 api.renderMargin([]);assert.equal(element('marginContent').textContent,'');api.inspect(1);
 api.renderMargin(stored.slice(-1));api.inspect(-99);assert.equal(element('marginCursor').value,0);assert.equal(Number(element('marginDateGuide').attrs.x1),firstX);assert.match(element('marginSelectedDetails').textContent,/上市 4,149.00 億元/);
+function changePlot(changes){
+  api.renderMargin(changes.map((change,i)=>({...stored[i],change})));
+  const plot=element('marginContent').innerHTML.split('單日增減（億元）</text>')[1].split('融資維持率（估算）')[0];
+  assert.doesNotMatch(plot,/NaN|Infinity/);
+  return {
+    ticks:[...plot.matchAll(/<text [^>]*>([^<]+)<\/text>/g)].map(m=>m[1]),
+    zero:Number(plot.match(/data-margin-zero [^>]*y1="([^"]+)"/)?.[1]),
+    bars:[...plot.matchAll(/<rect [^>]*y="([^"]+)" [^>]*height="([^"]+)"/g)].map(m=>[Number(m[1]),Number(m[2])])
+  };
+}
+const mixed=changePlot([100,-300,0,null]);
+assert.deepEqual(mixed.ticks,['+100.00','-300.00']);
+const [[gainY,gainHeight],[lossY,lossHeight]]=mixed.bars;
+assert.equal(gainY+gainHeight,mixed.zero);
+assert.equal(lossY,mixed.zero);
+assert.equal(lossHeight,3*gainHeight,'positive and negative bars share the same units per pixel');
+assert.deepEqual(changePlot([100,-100]).ticks,['+100.00','0.00','-100.00']);
+assert.deepEqual(changePlot([100,5]).ticks,['+100.00','0.00']);
+assert.deepEqual(changePlot([-5,-100]).ticks,['0.00','-100.00']);
+assert.deepEqual(changePlot([null,0]).ticks,['0.00']);
+assert.deepEqual(changePlot([null]).ticks,['尚無單日增減資料']);
+api.range(60);
+assert.deepEqual(changePlot([-500,...Array(59).fill(50),-50]).ticks,['+50.00','0.00','-50.00']);
+api.range(120);
+assert.match(element('marginContent').innerHTML,/>-500.00<\/text>/);
 const vix=created.find(el=>el.innerHTML.includes('id="vixHeading"'));
 assert.equal(element('.index-price-panel').inserted[0].child,vix,'the collapsed VIX chart is placed under the weighted index');
 assert.equal(panel.inserted.length,0,'VIX is no longer part of the financing panel');

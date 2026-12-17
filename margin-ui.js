@@ -72,7 +72,7 @@
     const warnings=[marginFailed?'更新失敗，保留上次資料':'',stale?'資料較舊':'',latest?.balance==null?'合計待補':'',latest?.financingRate==null?'維持率待補':'',payload.balanceSource==='FinMind'?'備援資料':'',payload.historyIncomplete||payload.maintenance?.historyIncomplete?'歷史未齊':''].filter(Boolean);
     $('marginStatus').textContent=`${latest?.date||'暫無資料'} 盤後${warnings.length?' · '+warnings.join(' · '):''}`;
     const width=chartWidth(),left=70,right=width-10,plotWidth=right-left,values=rows.flatMap(r=>[r.balance,r.ma20]).filter(v=>v!=null),min=values.length?Math.min(...values):0,max=values.length?Math.max(...values):1,pad=Math.max((max-min)*.15,1),lo=min-pad,hi=max+pad;
-    const x=i=>left+i/Math.max(1,rows.length-1)*plotWidth,y=value=>24+(hi-value)/(hi-lo)*78,barMax=Math.max(1,...rows.map(r=>Math.abs(r.change??0))),barY=value=>148-value/barMax*18;
+    const x=i=>left+i/Math.max(1,rows.length-1)*plotWidth,y=value=>24+(hi-value)/(hi-lo)*78;
     chartGeometry={left,right};
     let svg='<text x="0" y="13">融資餘額（億元）</text>';
     svg+=`<line x1="${right-108}" x2="${right-94}" y1="9" y2="9" stroke="#2B6E5B" stroke-width="2"/><text x="${right-90}" y="13">餘額</text><line x1="${right-55}" x2="${right-41}" y1="9" y2="9" stroke="#8A6525" stroke-dasharray="4 3"/><text x="${right}" y="13" text-anchor="end">20 日線</text>`;
@@ -80,9 +80,25 @@
       [0,.5,1].forEach(f=>{const n=lo+(hi-lo)*f;svg+=`<line x1="${left}" x2="${right}" y1="${y(n)}" y2="${y(n)}" stroke="#E4E1D9"/><text x="${left-7}" y="${y(n)+4}" text-anchor="end">${fmt(n)}</text>`;});
       for(const [key,stroke,dash]of [['balance','#2B6E5B',''],['ma20','#8A6525','4 3']])for(const group of MarginData.segments(rows,key)){const points=group.map(({row,index})=>`${x(index)},${y(row[key])}`).join(' ');svg+=group.length===1?`<circle cx="${x(group[0].index)}" cy="${y(group[0].row[key])}" r="2.5" fill="${stroke}"/>`:`<polyline points="${points}" fill="none" stroke="${stroke}" stroke-width="${key==='balance'?2:1.5}" stroke-dasharray="${dash}"/>`;}
     }else svg+=`<text x="${left}" y="66">尚無同日合計</text>`;
-    svg+=`<text x="0" y="122">單日增減（億元）</text><line x1="${left}" x2="${right}" y1="148" y2="148" stroke="#C4BFB5"/>`;
-    [barMax,0,-barMax].forEach(n=>{svg+=`<text x="${left-7}" y="${barY(n)+4}" text-anchor="end">${n>0?'+':''}${fmt(n)}</text>`;});
-    const barWidth=Math.min(10,plotWidth*.74/rows.length);rows.forEach((row,i)=>{if(row.change!=null)svg+=`<rect x="${x(i)-barWidth/2}" y="${Math.min(148,barY(row.change))}" width="${barWidth}" height="${Math.max(.6,Math.abs(barY(row.change)-148))}" fill="${color(row.change)}"/>`;});
+    svg+='<text x="0" y="122">單日增減（億元）</text>';
+    const changes=rows.map(row=>row.change).filter(Number.isFinite);
+    if(changes.length){
+      const upper=Math.max(0,...changes),lower=Math.min(0,...changes);
+      const top=132,bottom=170,barY=value=>upper===lower?(top+bottom)/2:top+(upper-value)/(upper-lower)*(bottom-top);
+      const zero=barY(0),barWidth=Math.min(10,plotWidth*.74/rows.length);
+      svg+=`<line data-margin-zero x1="${left}" x2="${right}" y1="${zero}" y2="${zero}" stroke="#928D84"/>`;
+      // Keep both extrema legible when one is too close to the zero line.
+      const ticks=[...new Set([upper,0,lower])];
+      for(const n of ticks){
+        if(n===0&&ticks.length===3&&Math.min(zero-top,bottom-zero)<12)continue;
+        svg+=`<text x="${left-7}" y="${barY(n)+4}" text-anchor="end">${signed(n)}</text>`;
+      }
+      rows.forEach((row,i)=>{
+        if(!Number.isFinite(row.change)||row.change===0)return;
+        const end=barY(row.change);
+        svg+=`<rect x="${x(i)-barWidth/2}" y="${Math.min(zero,end)}" width="${barWidth}" height="${Math.abs(end-zero)}" fill="${color(row.change)}"/>`;
+      });
+    }else svg+=`<text x="${left}" y="155">尚無單日增減資料</text>`;
     svg+='<text x="0" y="189">融資維持率（估算）</text>';
     if(rates.length){const low=Math.min(...rates.map(r=>r.financingRate)),high=Math.max(...rates.map(r=>r.financingRate)),padding=Math.max(.5,(high-low)*.15),bottom=low-padding,top=high+padding,rateY=value=>207+(top-value)/(top-bottom)*44;
       [bottom,top].forEach(n=>{svg+=`<line x1="${left}" x2="${right}" y1="${rateY(n)}" y2="${rateY(n)}" stroke="#E4E1D9"/><text x="${left-7}" y="${rateY(n)+4}" text-anchor="end">${fmt(n)}%</text>`;});
