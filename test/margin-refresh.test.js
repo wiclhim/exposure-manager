@@ -3,12 +3,12 @@ const MarginData=require('../margin-data');
 let now=Date.parse('2026-11-30T21:00:00+08:00'),fail=true,requests=0;
 class Clock extends Date {static now(){return now;}}
 const nodes=new Map(),windowEvents=new Map(),documentEvents=new Map(),timers=[];
-function node(){return {innerHTML:'',textContent:'',disabled:false,insertAdjacentElement(){},setAttribute(){},addEventListener(){},replaceChildren(){}};}
+function node(){return {innerHTML:'',textContent:'',disabled:false,insertAdjacentElement(){},setAttribute(){},addEventListener(){},replaceChildren(){},querySelector:()=>null};}
 const element=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};
 const stored=['2026-11-26','2026-11-27'].map((date,i)=>({date,listedBalance:4000+i,otcBalance:1000,financingRate:150,financingSource:'FinLab'}));
 const incoming=[...stored,{date:'2026-11-30',listedBalance:4100,otcBalance:1010,financingRate:null}];
 let history=MarginData.mergeHistory(stored);
-const context={Date:Clock,MarginData,MarketQuotes:{expectedClosingDay:()=> '2026-11-30'},AbortSignal,CustomEvent:class{},
+const context={Date:Clock,MarginData,MarketLevelChart:require('../market-level-chart'),MarketQuotes:{expectedClosingDay:()=> '2026-11-30'},AbortSignal,CustomEvent:class{},
   sessionStorage:{getItem:()=>null,removeItem(){}},document:{hidden:false,getElementById:element,createElement:node,querySelector:node,addEventListener:(name,fn)=>documentEvents.set(name,fn)},
   window:{matchMedia:()=>({matches:true,addEventListener(){}}),addEventListener:(name,fn)=>windowEvents.set(name,fn),dispatchEvent(){},exposureMarginHistory:{readMargin:()=>history,readVix:()=>[],mergeMargin:rows=>history=MarginData.mergeHistory(history,rows),mergeVix:rows=>rows}},
   setInterval:fn=>timers.push(fn),fetch:async url=>{if(url.includes('/api/vix'))return {ok:true,json:async()=>({data:[{date:'2026-11-30',close:20}]})};requests++;return {ok:!fail,json:async()=>fail?{error:'temporary outage'}:{version:6,data:incoming}};}};

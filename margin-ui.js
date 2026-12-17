@@ -1,15 +1,17 @@
 (()=>{'use strict';
   const historyStore=window.exposureMarginHistory,legacyCacheKey='exposureMarginCache.v3';
   let payload=null,range=60,mobile=window.matchMedia('(max-width:640px)').matches,historyVersion=0,refreshing=false,nextRefresh=0,marginFailed=false;
-  let vixData=[],vixRows=[],vixRange=60,vixFailed=false,selectedVixDate=null,vixGeometry=null,marginRows=[],selectedMarginDate=null,chartGeometry=null,resizeFrame=null;
+  let vixData=[],vixRows=[],marketDays=60,vixFailed=false,vixGeometry=null,marginRows=[],selectedMarginDate=null,chartGeometry=null,resizeFrame=null;
   const panel=document.createElement('article');panel.className='panel margin-panel';
   panel.innerHTML=`<div class="panel-top"><h2>上市櫃融資水位</h2><button type="button" class="secondary-button small" id="marginRefresh">更新資料</button></div><p id="marginStatus" class="margin-status" role="status">正在取得盤後資料…</p><div id="marginContent"></div>
     <details class="margin-details"><summary>資料說明與明細</summary><div class="margin-details-body"><p id="marginCoverage"></p><div id="marginExtraStats"></div><h3>選取日期明細</h3><p id="marginSelectedDetails">尚未選取資料。</p><h3>計算方式</h3><p>融資餘額為上市與上櫃同日金額合計；任一市場缺資料時，該日留白。日增減為相鄰資料日之差；近 5 日比較最新與 5 個交易日前。20 日均線不足 20 筆時不繪製。</p><p>近一年高點採最新資料日往前 364 日的最高融資合計，完整資料不足時不比較。融資維持率採 FinLab 估算，使用同一來源的歷史數列；未取得的日期留白，不跨缺口連線。</p><p>資料來源：<a href="https://www.twse.com.tw/zh/trading/margin/mi-margn.html" target="_blank" rel="noopener noreferrer">證交所</a>、<a href="https://www.tpex.org.tw/zh-tw/market-infomation.html" target="_blank" rel="noopener noreferrer">櫃買中心</a>、<a href="https://finlab.finance/tools/margin-maintenance-ratio" target="_blank" rel="noopener noreferrer">FinLab</a>。僅供觀察，不更動 Beta 規則。</p></div></details>`;
   document.querySelector('.combined-market-panel').insertAdjacentElement('afterend',panel);
   const $=id=>document.getElementById(id),fmt=n=>n==null?'—':Number(n).toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2}),signed=n=>n==null?'—':`${n>0?'+':''}${fmt(n)}`,color=n=>n>0?'#8F343E':n<0?'#2B6E5B':'#5F5C56';
   const vix=document.createElement('details');vix.className='margin-vix';
-  vix.innerHTML='<summary><span id="vixHeading" title="臺指選擇權波動率指數">VIXTWN</span><strong id="vixLatest">—</strong><span id="vixLatestDate"></span><span class="margin-vix-toggle">查看走勢</span></summary><div class="margin-vix-body"><div class="margin-toolbar"><div id="vixRanges" class="index-range" role="group" aria-label="VIXTWN 顯示區間"></div><span id="vixRangeDates" class="vix-range-dates"></span></div><div id="vixChart" class="margin-chart"></div><div class="margin-inspector"><label for="vixCursor">查看日期</label><input id="vixCursor" type="range" min="0" max="0" value="0" step="1" disabled/><output id="vixReading" for="vixCursor" aria-live="polite">正在取得期交所收盤資料…</output></div><small><a href="https://www.taifex.com.tw/indes/index.aspx" target="_blank" rel="noopener noreferrer">臺灣期貨交易所</a> · 臺指選擇權波動率指數，日收盤值（點）</small></div>';
+  vix.innerHTML='<summary><span id="vixHeading" title="臺指選擇權波動率指數">VIXTWN</span><strong id="vixLatest">—</strong><span id="vixLatestDate"></span><span class="margin-vix-toggle">查看走勢</span></summary><div class="margin-vix-body"><div class="margin-toolbar"><span id="vixRangeDates" class="vix-range-dates"></span></div><div id="vixChart" class="margin-chart"></div><p id="vixReading" class="vix-selected-reading" aria-live="polite">正在取得期交所收盤資料…</p><small>與 0050、加權指數共用下方日期拖曳桿。<br><a href="https://www.taifex.com.tw/indes/index.aspx" target="_blank" rel="noopener noreferrer">臺灣期貨交易所</a> · 臺指選擇權波動率指數，日收盤值（點）</small></div>';
   document.querySelector('.index-price-panel').insertAdjacentElement('beforeend',vix);
+  const sharedInspector=window.exposureMarketInspector ||= MarketLevelChart.createInspector({cursor:$('marketCursor'),reading:$('marketInspect')});
+  sharedInspector.addReading({label:'VIXTWN',unit:'點',read:date=>vixData.find(row=>row.date===date),onSelect:inspectVix});
 
   function visibleRows(rows,days=range){
     const latest=rows.at(-1);if(!latest)return [];
@@ -17,33 +19,35 @@
     return rows.filter(row=>row.date>=start.toISOString().slice(0,10)).slice(-days);
   }
   function chartWidth(){return Math.max(220,Math.floor($('marginContent').clientWidth||(mobile?320:900)));}
-  function inspectVix(index){
-    if(!vixRows.length||!Number.isFinite(index))return;
-    const i=Math.max(0,Math.min(vixRows.length-1,Math.round(index))),row=vixRows[i],g=vixGeometry,x=g.left+i/Math.max(1,vixRows.length-1)*(g.right-g.left);
-    selectedVixDate=row.date;
-    const text=`${row.date} · VIXTWN ${fmt(row.close)} 點${vixFailed?' · 更新失敗，保留上次資料':''}`;
-    $('vixReading').textContent=text;$('vixCursor').value=i;$('vixCursor').setAttribute('aria-valuetext',text);
-    $('vixDateGuide').setAttribute('x1',x);$('vixDateGuide').setAttribute('x2',x);
-    $('vixSelectedPoint').setAttribute('cx',x);$('vixSelectedPoint').setAttribute('cy',g.y(row.close));
+  function inspectVix(date,row){
+    $('vixReading').textContent=`${date} · VIXTWN ${row?fmt(row.close)+' 點':'未提供當日資料'}${vixFailed?' · 更新失敗，保留上次資料':''}`;
+    const g=vixGeometry;if(!g)return;
+    const visible=date>=g.from&&date<=g.to,x=g.x(date),guide=$('vixDateGuide'),dot=$('vixSelectedPoint');
+    guide.setAttribute('visibility',visible?'visible':'hidden');guide.setAttribute('x1',x);guide.setAttribute('x2',x);
+    dot.setAttribute('visibility',visible&&row?'visible':'hidden');
+    if(row){dot.setAttribute('cx',x);dot.setAttribute('cy',g.y(row.close));}
   }
   function renderVix(){
-    vixRows=visibleRows(vixData,vixRange);const last=vixData.at(-1),cursor=$('vixCursor');
-    $('vixRanges').innerHTML=[60,120,252].map(n=>`<button type="button" data-vix-days="${n}" aria-pressed="${vixRange===n}">${n===252?'近一年':`近 ${n} 日`}</button>`).join('');
-    $('vixRangeDates').textContent=vixRows.length?`${vixRows[0].date} — ${vixRows.at(-1).date}`:'';
-    cursor.disabled=!vixRows.length;cursor.max=Math.max(0,vixRows.length-1);
+    const domain=window.exposureMarketWindow?.()||MarketLevelChart.dateWindow(marketDays,vixData.map(row=>row.date)),last=vixData.at(-1);
+    vixRows=domain?vixData.filter(row=>row.date>=domain.from&&row.date<=domain.to):[];
+    $('vixRangeDates').textContent=domain?`${domain.from} — ${domain.to}`:'';
     $('vixLatest').textContent=last?fmt(last.close):'—';$('vixLatestDate').textContent=last?last.date.slice(5).replace('-','/')+(vixFailed?' · 更新失敗':''):(vixFailed?'暫無資料':'');
-    if(!vixRows.length){selectedVixDate=null;vixGeometry=null;cursor.value=0;$('vixChart').replaceChildren();$('vixReading').textContent=vixFailed?'資料暫時無法取得，可按「更新資料」重試。':'尚無 VIXTWN 日線。';cursor.setAttribute('aria-valuetext',$('vixReading').textContent);return;}
-    const width=Math.max(220,Math.floor($('vixChart').clientWidth||document.querySelector('.index-price-panel').clientWidth||(mobile?320:450))),left=56,right=width-12,height=145,values=vixRows.map(row=>row.close),low=Math.min(...values),high=Math.max(...values),pad=Math.max(1,(high-low)*.12),bottom=Math.max(0,low-pad),top=high+pad;
-    const x=i=>left+i/Math.max(1,vixRows.length-1)*(right-left),y=value=>10+(top-value)/(top-bottom)*105;
-    vixGeometry={left,right,y};
-    let svg=[bottom,(top+bottom)/2,top].map(n=>`<line x1="${left}" x2="${right}" y1="${y(n)}" y2="${y(n)}" stroke="#E4E1D9"/><text x="${left-7}" y="${y(n)+4}" text-anchor="end">${fmt(n)}</text>`).join('');
-    svg+=`<polyline points="${vixRows.map((row,i)=>`${x(i)},${y(row.close)}`).join(' ')}" fill="none" stroke="#2E5D7A" stroke-width="2" stroke-linejoin="round"/>`;
-    const lastIndex=vixRows.length-1;svg+=`<line id="vixDateGuide" x1="${right}" x2="${right}" y1="6" y2="120" stroke="#B59862" stroke-dasharray="3 4"/><circle id="vixSelectedPoint" cx="${x(lastIndex)}" cy="${y(vixRows[lastIndex].close)}" r="3.5" fill="#2E5D7A" stroke="#FDFCFA" stroke-width="1.5"/>`;
-    [...new Set([0,Math.round(lastIndex/2),lastIndex])].forEach(i=>{svg+=`<text x="${x(i)}" y="138" text-anchor="${i===0?'start':i===lastIndex?'end':'middle'}">${vixRows[i].date.slice(5).replace('-','/')}</text>`;});
-    const step=(right-left)/Math.max(1,vixRows.length-1);
-    vixRows.forEach((row,i)=>{const l=vixRows.length===1?left:Math.max(left,x(i)-step/2),r=vixRows.length===1?right:Math.min(right,x(i)+step/2);svg+=`<rect data-vix-point="${i}" x="${l}" y="6" width="${r-l}" height="114" fill="transparent"><title>${row.date} · ${fmt(row.close)} 點</title></rect>`;});
-    $('vixChart').innerHTML=`<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="VIXTWN 每日收盤走勢">${svg}</svg>`;
-    const selected=vixRows.findIndex(row=>row.date===selectedVixDate);inspectVix(selected<0?lastIndex:selected);
+    if(!vixRows.length){vixGeometry=null;$('vixChart').replaceChildren();$('vixReading').textContent=vixFailed?'資料暫時無法取得，可按「更新資料」重試。':'此區間尚無 VIXTWN 日線。';sharedInspector.refresh();return;}
+    const width=Math.max(220,Math.round($('vixChart').clientWidth||document.querySelector('.index-price-panel').clientWidth||(mobile?320:450))),left=36,right=width-68,height=145,values=vixRows.map(row=>row.close),low=Math.min(...values),high=Math.max(...values),pad=Math.max(1,(high-low)*.12),bottom=Math.max(0,low-pad),top=high+pad;
+    const beginning=Date.parse(domain.from+'T00:00:00Z'),duration=Math.max(86400000,Date.parse(domain.to+'T00:00:00Z')-beginning);
+    const x=date=>left+(Date.parse(date+'T00:00:00Z')-beginning)/duration*(right-left),y=value=>10+(top-value)/(top-bottom)*105;
+    vixGeometry={x,y,...domain};
+    const calendar=[...new Set([...(domain.calendar||[]),...vixRows.map(row=>row.date)])].sort().filter(date=>date>=domain.from&&date<=domain.to),byDate=new Map(vixRows.map(row=>[row.date,row]));
+    let svg=[bottom,(top+bottom)/2,top].map(n=>`<line x1="${left}" x2="${right}" y1="${y(n)}" y2="${y(n)}" stroke="#E4E1D9"/><text x="${width-5}" y="${y(n)+4}" text-anchor="end">${fmt(n)}</text>`).join('');
+    let segment=[];
+    function flush(){if(segment.length===1)svg+=`<circle cx="${x(segment[0].date)}" cy="${y(segment[0].close)}" r="2.5" fill="#2E5D7A"/>`;else if(segment.length)svg+=`<polyline points="${segment.map(row=>`${x(row.date)},${y(row.close)}`).join(' ')}" fill="none" stroke="#2E5D7A" stroke-width="2" stroke-linejoin="round"/>`;segment=[];}
+    for(const date of calendar){const row=byDate.get(date);if(row)segment.push(row);else flush();}flush();
+    svg+=`<line id="vixDateGuide" x1="${right}" x2="${right}" y1="6" y2="120" stroke="#B59862" stroke-dasharray="3 4"/><circle id="vixSelectedPoint" r="3.5" fill="#2E5D7A" stroke="#FDFCFA" stroke-width="1.5" visibility="hidden"/>`;
+    const middle=new Date(beginning+(Date.parse(domain.to+'T00:00:00Z')-beginning)/2).toISOString().slice(0,10);
+    [...new Set(width<310?[domain.from,domain.to]:[domain.from,middle,domain.to])].forEach(date=>{svg+=`<text x="${x(date)}" y="138" text-anchor="${date===domain.from?'start':date===domain.to?'end':'middle'}">${date.slice(5).replace('-','/')}</text>`;});
+    calendar.forEach((date,i)=>{const l=i?(x(calendar[i-1])+x(date))/2:left,r=i===calendar.length-1?right:(x(date)+x(calendar[i+1]))/2,row=byDate.get(date);svg+=`<rect data-vix-date="${date}" x="${l}" y="6" width="${r-l}" height="114" fill="transparent"><title>${date} · ${row?fmt(row.close)+' 點':'未提供當日資料'}</title></rect>`;});
+    $('vixChart').innerHTML=`<svg viewBox="0 0 ${width} ${height}" role="img" data-from="${domain.from}" data-to="${domain.to}" aria-label="VIXTWN 每日收盤走勢，與加權指數共用日期">${svg}</svg>`;
+    sharedInspector.refresh();
   }
   function showVix(rows){vixData=rows;window.dispatchEvent(new CustomEvent('exposure-vix-close',{detail:rows.at(-1)??null}));renderVix();}
   async function refreshVix(version){
@@ -111,13 +115,14 @@
     try{const [success]=await Promise.all([updateMargin?refresh(version):true,updateVix?refreshVix(version):null]),latest=payload?.data.at(-1),incomplete=!success||!latest||latest.date<due||latest.balance==null||latest.financingRate==null||payload?.balanceSource==='FinMind'||payload?.historyIncomplete||!MarginData.annualHigh(payload.data).complete;nextRefresh=Date.now()+(incomplete?300000:3600000);}
     finally{refreshing=false;button.disabled=false;}
   }
-  panel.addEventListener('click',e=>{const button=e.target.closest('[data-margin-days]');if(button){range=Number(button.dataset.marginDays);render();renderVix();}const point=e.target.closest('[data-margin-point]');if(point)inspect(Number(point.dataset.marginPoint));});
+  panel.addEventListener('click',e=>{const button=e.target.closest('[data-margin-days]');if(button){range=Number(button.dataset.marginDays);render();}const point=e.target.closest('[data-margin-point]');if(point)inspect(Number(point.dataset.marginPoint));});
   panel.addEventListener('input',event=>{if(event.target.id==='marginCursor')inspect(Number(event.target.value));});
   panel.addEventListener('pointermove',e=>{const point=e.target.closest('[data-margin-point]');if(point)inspect(Number(point.dataset.marginPoint));});
-  function selectVixPoint(event){const point=event.target.closest('[data-vix-point]');if(point)inspectVix(Number(point.dataset.vixPoint));}
-  vix.addEventListener('click',event=>{const button=event.target.closest('[data-vix-days]');if(button){vixRange=Number(button.dataset.vixDays);renderVix();}else selectVixPoint(event);});
-  vix.addEventListener('pointermove',selectVixPoint);vix.addEventListener('toggle',()=>{if(vix.open)renderVix();});
-  vix.addEventListener('input',event=>{if(event.target.id==='vixCursor')inspectVix(Number(event.target.value));});
+  function selectVixPoint(event){const point=event.target.closest('[data-vix-date]');if(point)sharedInspector.selectDate(point.dataset.vixDate);}
+  $('vixChart').addEventListener('click',selectVixPoint);$('vixChart').addEventListener('pointermove',selectVixPoint);
+  vix.addEventListener('toggle',()=>{if(vix.open)renderVix();});
+  window.addEventListener('exposure-market-window',renderVix);
+  window.addEventListener('exposure-market-range',event=>{if([60,120,252].includes(event.detail)){marketDays=event.detail;renderVix();}});
   $('marginRefresh').addEventListener('click',()=>refreshCharts(true));
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshCharts();});window.addEventListener('online',()=>{nextRefresh=0;void refreshCharts();});
   setInterval(()=>{if(!document.hidden)void refreshCharts();},300000);

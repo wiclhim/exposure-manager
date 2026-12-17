@@ -62,7 +62,7 @@
     return `<svg viewBox="0 0 ${w} ${height}" role="img" data-from="${from}" data-to="${to}" aria-label="${esc(label)} ${days===252?'近一年':`近${days}天`}走勢與回檔區間"><title>${esc(label)} ${from} — ${to} 走勢與回檔區間</title>${svg}</svg>`;
   }
   function createInspector({cursor,reading}){
-    const charts=[];
+    const charts=[],readings=[];
     let dates=[],selectedDate=null,domain=null;
     function inspect(index){
       if(!dates.length||!Number.isFinite(index))return;
@@ -74,6 +74,11 @@
         if(dot){dot.setAttribute('visibility',row?'visible':'hidden');if(row&&plot){dot.setAttribute('cx',plot.x(date));dot.setAttribute('cy',plot.y(row.close/options.high));}}
         return `${options.label} ${row?`${fmt(row.close)} ${options.unit}（距近一年高點 ${((row.close/options.high-1)*100).toFixed(2)}%）${row.isQuote?' · 永豐報價':''}`:'未提供當日資料'}`;
       });
+      for(const {label,unit,read,onSelect} of readings){
+        const row=read(date);
+        values.push(`${label} ${row?`${fmt(row.close)} ${unit}`:'未提供當日資料'}`);
+        onSelect(date,row);
+      }
       const text=`${date}｜${values.join('｜')}`;
       cursor.value=i;reading.textContent=text;cursor.setAttribute('aria-valuetext',text);
     }
@@ -83,7 +88,8 @@
       if(!dates.length){selectedDate=null;cursor.value=0;reading.textContent='取得資料後，可拖曳查看日期。';cursor.setAttribute('aria-valuetext',reading.textContent);return;}
       const index=dates.indexOf(selectedDate);inspect(index<0?dates.length-1:index);
     }
-    function selectPoint(event){const point=event.target.closest('[data-market-date]');if(point)inspect(dates.indexOf(point.dataset.marketDate));}
+    function selectDate(date){const index=dates.indexOf(date);if(index>=0)inspect(index);}
+    function selectPoint(event){const point=event.target.closest('[data-market-date]');if(point)selectDate(point.dataset.marketDate);}
     cursor.addEventListener('input',event=>inspect(Number(event.target.value)));
     function addChart({chart,label,unit}){
       const state={chart,options:{label,unit},byDate:new Map(),plot:null};charts.push(state);
@@ -98,7 +104,8 @@
         updateSelection();
       }};
     }
-    return {addChart};
+    function addReading(config){readings.push(config);updateSelection();}
+    return {addChart,addReading,selectDate,refresh:updateSelection};
   }
   return {render,startDate,series,dateWindow,validDate,createInspector};
 });
