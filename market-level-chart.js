@@ -31,28 +31,43 @@
     const annualStart=startDate(to,12),visible=calendar.filter(date=>date>=annualStart).slice(-days);
     return {from:visible[0],to};
   }
+  function dateAxis(width,from,to){
+    // One left column for both scales, with just enough room for the last marker on the right.
+    const w=Math.max(220,Math.round(Number(width)||600)),left=64,right=w-5;
+    const start=Date.parse(from+'T00:00:00Z'),span=Date.parse(to+'T00:00:00Z')-start;
+    const x=date=>span?left+(Date.parse(date+'T00:00:00Z')-start)/span*(right-left):right;
+    const middle=new Date(start+span/2).toISOString().slice(0,10);
+    const ticks=new Set(w<310?[from,to]:[from,middle,to]);
+    const labels=y=>[...ticks].map(date=>`<text x="${x(date)}" y="${y}" text-anchor="${date===to?'end':date===from?'start':'middle'}">${date.slice(5).replace('-','/')}</text>`).join('');
+    return {w,left,right,x,labels};
+  }
   function geometry(data,high,width,from,to){
-    const w=Math.max(220,Math.round(Number(width)||600)),height=218,left=36,right=w-68,top=12,bottom=185;
+    const height=218,top=12,bottom=185;
     const ratios=data.map(row=>row.close/high),floor=Math.min(.7,...ratios)-.015,ceiling=Math.max(1,...ratios)+.025;
-    const beginning=Date.parse(from+'T00:00:00Z'),duration=Math.max(86400000,Date.parse(to+'T00:00:00Z')-beginning);
-    const x=date=>left+(Date.parse(date+'T00:00:00Z')-beginning)/duration*(right-left),y=value=>top+(ceiling-value)/(ceiling-floor)*(bottom-top);
-    return {w,height,left,right,top,bottom,floor,beginning,x,y};
+    const y=value=>top+(ceiling-value)/(ceiling-floor)*(bottom-top);
+    return {...dateAxis(width,from,to),height,top,bottom,floor,y};
   }
   function render({rows,high,days=60,label,unit,width,from,to,calendar=[]}){
     const data=series(rows).filter(row=>(!validDate(from)||row.date>=from)&&(!validDate(to)||row.date<=to));
     if(!data.length||!Number.isFinite(high)||high<=0)return '';
     from=validDate(from)?from:data[0].date;to=validDate(to)?to:data.at(-1).date;
-    const {w,height,left,right,top,bottom,floor,beginning,x,y}=geometry(data,high,width,from,to);
+    const {w,height,left,right,top,bottom,floor,labels,x,y}=geometry(data,high,width,from,to);
     let svg=[[1,.9,'#E4EFE9'],[.9,.8,'#F5ECD7'],[.8,floor,'#F4E2E4']].map(([upper,lower,color])=>`<rect x="0" y="${y(upper)}" width="${w}" height="${y(lower)-y(upper)}" fill="${color}"/>`).join('');
-    [1,.9,.8].forEach(ratio=>{svg+=`<line x1="${left}" x2="${right}" y1="${y(ratio)}" y2="${y(ratio)}" stroke="#A8A49B" stroke-dasharray="4 4"/><text x="5" y="${y(ratio)+14}">${Math.round((ratio-1)*100)}%</text><text x="${w-5}" y="${y(ratio)+14}" text-anchor="end">${fmt(high*ratio)}</text>`;});
+    [1,.9,.8].forEach(ratio=>{
+      const level=y(ratio);
+      svg+=`<line x1="${left}" x2="${right}" y1="${level}" y2="${level}" stroke="#A8A49B" stroke-dasharray="4 4"/>
+        <g text-anchor="end" transform="translate(${left-7} ${level})">
+          <text y="-3" font-weight="600">${Math.round((ratio-1)*100)}%</text>
+          <text y="11">${fmt(high*ratio)}</text>
+        </g>`;
+    });
     const tradingDates=[...new Set([...calendar.filter(validDate),...data.map(row=>row.date)])].sort();
     const positions=new Map(tradingDates.map((date,i)=>[date,i])),segments=[];
     data.forEach((row,i)=>{if(!i||positions.get(row.date)-positions.get(data[i-1].date)>1)segments.push([]);segments.at(-1).push(row);});
     for(const segment of segments)svg+=`<polyline points="${segment.map(row=>`${x(row.date)},${y(row.close/high)}`).join(' ')}" fill="none" stroke="#2D3A3E" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
     data.forEach(row=>{svg+=`<circle cx="${x(row.date)}" cy="${y(row.close/high)}" r="7" fill="transparent"><title>${esc(row.date)} · ${fmt(row.close)} ${esc(unit)} · 距高點 ${((row.close/high-1)*100).toFixed(2)}%${row.isQuote?' · 永豐報價':''}</title></circle>`;});
     const last=data.at(-1);svg+=`<circle cx="${x(last.date)}" cy="${y(last.close/high)}" r="4" fill="#2B6E5B" stroke="#FDFCFA" stroke-width="1.5" pointer-events="none"/>`;
-    const middle=new Date(beginning+(Date.parse(to+'T00:00:00Z')-beginning)/2).toISOString().slice(0,10);
-    [...new Set(w<310?[from,to]:[from,middle,to])].forEach(date=>{svg+=`<text x="${x(date)}" y="209" text-anchor="${date===from?'start':date===to?'end':'middle'}">${esc(date.slice(5).replace('-','/'))}</text>`;});
+    svg+=labels(209);
     svg+=`<line data-market-guide x1="${x(last.date)}" x2="${x(last.date)}" y1="${top}" y2="${bottom}" class="market-date-guide"/><circle data-market-selected cx="${x(last.date)}" cy="${y(last.close/high)}" r="4" class="market-selected-point"/>`;
     const dates=tradingDates.filter(date=>date>=from&&date<=to),byDate=new Map(data.map(row=>[row.date,row]));
     dates.forEach((date,i)=>{
@@ -107,5 +122,5 @@
     function addReading(config){readings.push(config);updateSelection();}
     return {addChart,addReading,selectDate,refresh:updateSelection};
   }
-  return {render,startDate,series,dateWindow,validDate,createInspector};
+  return {render,startDate,series,dateWindow,dateAxis,validDate,createInspector};
 });

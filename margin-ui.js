@@ -33,18 +33,18 @@
     $('vixRangeDates').textContent=domain?`${domain.from} — ${domain.to}`:'';
     $('vixLatest').textContent=last?fmt(last.close):'—';$('vixLatestDate').textContent=last?last.date.slice(5).replace('-','/')+(vixFailed?' · 更新失敗':''):(vixFailed?'暫無資料':'');
     if(!vixRows.length){vixGeometry=null;$('vixChart').replaceChildren();$('vixReading').textContent=vixFailed?'資料暫時無法取得，可按「更新資料」重試。':'此區間尚無 VIXTWN 日線。';sharedInspector.refresh();return;}
-    const width=Math.max(220,Math.round($('vixChart').clientWidth||document.querySelector('.index-price-panel').clientWidth||(mobile?320:450))),left=36,right=width-68,height=145,values=vixRows.map(row=>row.close),low=Math.min(...values),high=Math.max(...values),pad=Math.max(1,(high-low)*.12),bottom=Math.max(0,low-pad),top=high+pad;
-    const beginning=Date.parse(domain.from+'T00:00:00Z'),duration=Math.max(86400000,Date.parse(domain.to+'T00:00:00Z')-beginning);
-    const x=date=>left+(Date.parse(date+'T00:00:00Z')-beginning)/duration*(right-left),y=value=>10+(top-value)/(top-bottom)*105;
+    const chartWidth=$('vixChart').clientWidth||$('indexPriceSvg').clientWidth||(mobile?320:450);
+    const {w:width,left,right,x,labels}=MarketLevelChart.dateAxis(chartWidth,domain.from,domain.to);
+    const height=145,values=vixRows.map(row=>row.close),low=Math.min(...values),high=Math.max(...values),pad=Math.max(1,(high-low)*.12),bottom=Math.max(0,low-pad),top=high+pad;
+    const y=value=>10+(top-value)/(top-bottom)*105;
     vixGeometry={x,y,...domain};
     const calendar=[...new Set([...(domain.calendar||[]),...vixRows.map(row=>row.date)])].sort().filter(date=>date>=domain.from&&date<=domain.to),byDate=new Map(vixRows.map(row=>[row.date,row]));
-    let svg=[bottom,(top+bottom)/2,top].map(n=>`<line x1="${left}" x2="${right}" y1="${y(n)}" y2="${y(n)}" stroke="#E4E1D9"/><text x="${width-5}" y="${y(n)+4}" text-anchor="end">${fmt(n)}</text>`).join('');
+    let svg=[bottom,(top+bottom)/2,top].map(n=>`<line x1="${left}" x2="${right}" y1="${y(n)}" y2="${y(n)}" stroke="#E4E1D9"/><text x="${left-7}" y="${y(n)+4}" text-anchor="end">${fmt(n)}</text>`).join('');
     let segment=[];
     function flush(){if(segment.length===1)svg+=`<circle cx="${x(segment[0].date)}" cy="${y(segment[0].close)}" r="2.5" fill="#2E5D7A"/>`;else if(segment.length)svg+=`<polyline points="${segment.map(row=>`${x(row.date)},${y(row.close)}`).join(' ')}" fill="none" stroke="#2E5D7A" stroke-width="2" stroke-linejoin="round"/>`;segment=[];}
     for(const date of calendar){const row=byDate.get(date);if(row)segment.push(row);else flush();}flush();
     svg+=`<line id="vixDateGuide" x1="${right}" x2="${right}" y1="6" y2="120" stroke="#B59862" stroke-dasharray="3 4"/><circle id="vixSelectedPoint" r="3.5" fill="#2E5D7A" stroke="#FDFCFA" stroke-width="1.5" visibility="hidden"/>`;
-    const middle=new Date(beginning+(Date.parse(domain.to+'T00:00:00Z')-beginning)/2).toISOString().slice(0,10);
-    [...new Set(width<310?[domain.from,domain.to]:[domain.from,middle,domain.to])].forEach(date=>{svg+=`<text x="${x(date)}" y="138" text-anchor="${date===domain.from?'start':date===domain.to?'end':'middle'}">${date.slice(5).replace('-','/')}</text>`;});
+    svg+=labels(138);
     calendar.forEach((date,i)=>{const l=i?(x(calendar[i-1])+x(date))/2:left,r=i===calendar.length-1?right:(x(date)+x(calendar[i+1]))/2,row=byDate.get(date);svg+=`<rect data-vix-date="${date}" x="${l}" y="6" width="${r-l}" height="114" fill="transparent"><title>${date} · ${row?fmt(row.close)+' 點':'未提供當日資料'}</title></rect>`;});
     $('vixChart').innerHTML=`<svg viewBox="0 0 ${width} ${height}" role="img" data-from="${domain.from}" data-to="${domain.to}" aria-label="VIXTWN 每日收盤走勢，與加權指數共用日期">${svg}</svg>`;
     sharedInspector.refresh();

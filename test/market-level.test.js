@@ -64,7 +64,8 @@ context.window.dispatchEvent({type:'exposure-index-data',detail:state.indexHisto
 context.review.range(60);
 assert.equal(element('marketChartDates').textContent,'2026-11-06 — 2026-12-07');
 assert.equal(element('marketChartDates').textContent,element('indexPriceDates').textContent,'different history coverage still has one date domain');
-assert.match(element('marketChart').innerHTML,/cx="292"[^>]*r="4"/,'a current quote stays at the right edge of the shared range');
+assert.match(element('marketChart').innerHTML,/cx="355"[^>]*r="4"/,'the current quote fits against the right edge');
+assert.ok(Number(element('indexPriceSvg').querySelector('[data-market-selected]').attrs.cx)<355,'an earlier index close is not stretched to the last quote date');
 assert.doesNotMatch(element('marketChart').innerHTML,/2026-11-09 · [\d,]+\.\d{2}/,'missing history is never fabricated from the index');
 assert.match(element('indexPriceSvg').innerHTML,/data-from="2026-11-06" data-to="2026-12-07"/);
 slide(1);assert.match(reading.textContent,/2026-11-09.*0050 未提供當日資料/,'missing benchmark history is not interpolated');
@@ -88,6 +89,7 @@ assert.equal(cursor.disabled,true);assert.equal(cursor.value,0);assert.equal(cur
 for(const width of [260,360,520]){
   const svg=chart.render({rows:[{date:'2026-12-04',close:80}],high:100,days:60,label:'0050',unit:'元',width});
   assert.match(svg,new RegExp(`viewBox="0 0 ${width} 218"`));assert.doesNotMatch(svg,/NaN|Infinity/);assert.match(svg,/-20%/);
+  assert.match(svg,new RegExp(`data-market-selected cx="${width-5}"`),'even a single date is visible at the right edge');
 }
 assert.equal(chart.render({rows:[],high:100}), '');assert.equal(chart.render({rows:[{date:'2026-12-04',close:100}],high:0}), '');
 const unsafe=chart.render({rows:[{date:'2026-12-04',close:100}],high:100,label:'<script>',days:60,unit:'元',width:320});assert.doesNotMatch(unsafe,/<script>/);

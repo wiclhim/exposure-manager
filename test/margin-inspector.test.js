@@ -34,6 +34,8 @@ assert.doesNotMatch(vix.innerHTML,/id="vixCursor"|id="vixRanges"/,'VIX has no se
 assert.equal(cursor.max,59);assert.equal(cursor.disabled,false);
 assert.equal(element('vixRangeDates').textContent,`${days[90]} — ${days[149]}`);
 assert.match(element('vixReading').textContent,new RegExp(days[149]+'.*29.90'));
+assert.equal(element('vixSelectedPoint').attrs.cx,'315','the marker fits against the edge of a 320px chart');
+assert.equal(element('vixSelectedPoint').attrs.cx,element('indexPriceSvg').querySelector('[data-market-selected]').attrs.cx);
 slide(0);
 assert.match(element('vixReading').textContent,new RegExp(days[90]+'.*24.00'));assert.equal(cursor.value,0);
 assert.match(element('marketInspect').textContent,/0050 190.00 元.*加權指數 20,090.00 點.*VIXTWN 24.00 點/);
