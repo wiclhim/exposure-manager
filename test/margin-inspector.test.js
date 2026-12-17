@@ -1,11 +1,11 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),MarginData=require('../margin-data');
 const nodes=new Map(),created=[];
-function node(){const events={},attrs={};const el={events,attrs,innerHTML:'',textContent:'',value:'',setAttribute:(key,value)=>attrs[key]=String(value),addEventListener:(name,fn)=>events[name]=fn,insertAdjacentElement(){},replaceChildren(){}};created.push(el);return el;}
+function node(){const events={},attrs={},inserted=[];const el={events,attrs,inserted,innerHTML:'',textContent:'',value:'',setAttribute:(key,value)=>attrs[key]=String(value),addEventListener:(name,fn)=>events[name]=fn,insertAdjacentElement(position,child){inserted.push({position,child})},replaceChildren(){}};created.push(el);return el;}
 const element=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};
 const days=Array.from({length:150},(_,i)=>new Date(Date.parse('2026-07-01')+i*86400000).toISOString().slice(0,10));
 const stored=MarginData.mergeHistory(days.map((date,i)=>({date,listedBalance:4000+i,otcBalance:i===100?null:1000,financingRate:i===100?null:150+i/10,financingSource:'FinLab'})));
 const storedVix=days.map((date,i)=>({date,close:15+i/10}));
-const context={MarginData,MarketQuotes:{},CustomEvent:class{},sessionStorage:{getItem:()=>null,removeItem(){}},document:{getElementById:element,querySelector:node,createElement:node,addEventListener(){}},window:{matchMedia:()=>({matches:true,addEventListener(){}}),addEventListener(){},dispatchEvent(){},exposureMarginHistory:{readMargin:()=>stored,readVix:()=>storedVix}},setInterval(){},fetch(){throw Error('inspecting dates must not fetch')}};
+const context={MarginData,MarketQuotes:{},CustomEvent:class{},sessionStorage:{getItem:()=>null,removeItem(){}},document:{getElementById:element,querySelector:element,createElement:node,addEventListener(){}},window:{matchMedia:()=>({matches:true,addEventListener(){}}),addEventListener(){},dispatchEvent(){},exposureMarginHistory:{readMargin:()=>stored,readVix:()=>storedVix}},setInterval(){},fetch(){throw Error('inspecting dates must not fetch')}};
 const source=fs.readFileSync(require.resolve('../margin-ui'),'utf8').replace(/\r\n/g,'\n').replace('  refreshCharts();\n})();','  globalThis.review={inspect,renderMargin,inspectVix,showVix,range(value){range=value;render();}};\n})();');
 vm.createContext(context);vm.runInContext(source,context);
 const api=context.review,panel=created.find(el=>el.innerHTML.includes('marginStatus'));
@@ -20,6 +20,8 @@ api.range(252);assert.match(element('marginContent').innerHTML,/id="marginCursor
 api.renderMargin([]);assert.equal(element('marginContent').textContent,'');api.inspect(1);
 api.renderMargin(stored.slice(-1));api.inspect(-99);assert.equal(element('marginCursor').value,0);assert.equal(Number(element('marginDateGuide').attrs.x1),firstX);assert.match(element('marginSelectedDetails').textContent,/上市 4,149.00 億元/);
 const vix=created.find(el=>el.innerHTML.includes('id="vixHeading"'));
+assert.equal(element('.index-price-panel').inserted[0].child,vix,'the collapsed VIX chart is placed under the weighted index');
+assert.equal(panel.inserted.length,0,'VIX is no longer part of the financing panel');
 const vixRange=value=>vix.events.click({target:{closest:selector=>selector==='[data-vix-days]'?{dataset:{vixDays:String(value)}}:null}});
 assert.equal(element('vixCursor').max,59);assert.equal(element('vixCursor').disabled,false);
 assert.match(element('vixRanges').innerHTML,/data-vix-days="60" aria-pressed="true"/);

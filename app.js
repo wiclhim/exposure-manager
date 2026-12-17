@@ -37,7 +37,8 @@
   let shioajiQuoteDelayed = false;
   let toastTimer = null;
   let currentPage = 'overview';
-  let marketRangeMonths = 1;
+  let marketRangeDays = 60;
+  let marketInspector = null;
   let marketResizeFrame = null;
   let marketIndexDates = [];
   let marketWindowKey = '';
@@ -424,7 +425,7 @@
     if (page === 'rebalance') renderRebalance();
     if (page === 'history') renderHistory();
     if (page === 'settings') renderSettings();
-    if (page === 'overview') setMarketRange(marketRangeMonths);
+    if (page === 'overview') setMarketRange(marketRangeDays);
     window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth' });
   }
   function openModal(id) { $(id).classList.add('open'); $(id).setAttribute('aria-hidden', 'false'); }
@@ -535,7 +536,7 @@
   function marketDateWindow() {
     const history=benchmarkChartHistory(),quote=marketQuote(state.settings.benchmark||'0050'),index=marketQuote(MarketQuotes.INDEX);
     const calendar=[...(history?.data||[]),...(state.indexHistory||[])].map(row=>row?.date).concat(marketIndexDates);
-    const window=MarketLevelChart.dateWindow(marketRangeMonths,calendar,quote?.date,index?.date);
+    const window=MarketLevelChart.dateWindow(marketRangeDays,calendar,quote?.date,index?.date);
     return window?{...window,calendar:[...new Set(calendar.filter(MarketLevelChart.validDate))].sort()}:null;
   }
   function renderBenchmarkHistoryStatus() {
@@ -599,15 +600,15 @@
     }
     renderBenchmarkHistoryStatus();
   }
-  function setMarketRange(months) {
-    if (![1,3,6,12].includes(months)) return;
-    marketRangeMonths = months;
+  function setMarketRange(days) {
+    if (![60,120,252].includes(days)) return;
+    marketRangeDays = days;
     renderMarketCard();
-    window.dispatchEvent(new CustomEvent('exposure-market-range',{detail:months}));
+    window.dispatchEvent(new CustomEvent('exposure-market-range',{detail:days}));
   }
   function renderMarketChart(history, quote) {
     document.querySelectorAll('#marketRanges button').forEach(button => {
-      const active = Number(button.dataset.range) === marketRangeMonths;
+      const active = Number(button.dataset.range) === marketRangeDays;
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', String(active));
     });
@@ -615,13 +616,11 @@
     const key=JSON.stringify(domain);
     if(key!==marketWindowKey){marketWindowKey=key;window.dispatchEvent(new CustomEvent('exposure-market-window',{detail:domain}));}
     $('marketChartDates').textContent=domain?`${domain.from} — ${domain.to}`:'';
-    if (!history || all.length < 2) {
-      $('marketChart').innerHTML = '<p class="empty-cell">等待歷史走勢資料，請按「更新收盤走勢」。</p>';
-      return;
-    }
-    const rows = all.filter(row => row.date >= domain.from&&row.date<=domain.to);
-    const high = Math.max(Number(history.highClose) || 0, ...all.map(row => row.close));
-    $('marketChart').innerHTML = MarketLevelChart.render({rows,high,months:marketRangeMonths,label:history.symbol,unit:'元',width:$('marketChart').clientWidth,...domain})||'<p class="empty-cell">此區間尚無已儲存的收盤走勢。</p>';
+    const inspector=window.exposureMarketInspector ||= MarketLevelChart.createInspector({cursor:$('marketCursor'),reading:$('marketInspect')});
+    marketInspector ||= inspector.addChart({chart:$('marketChart'),label:state.settings.benchmark,unit:'元'});
+    const rows = history&&domain ? all.filter(row => row.date >= domain.from&&row.date<=domain.to) : [];
+    const high = Math.max(Number(history?.highClose) || 0, ...all.map(row => row.close));
+    marketInspector.render({rows,high,days:marketRangeDays,label:history?.symbol||state.settings.benchmark,unit:'元',width:$('marketChart').clientWidth,...domain,emptyMessage:!history||!all.length?'等待歷史走勢資料，請按「更新收盤走勢」。':undefined});
   }
   function renderHoldings() {
     const p = getPortfolio();
@@ -1363,7 +1362,7 @@
       if(marketResizeFrame!==null)return;
       marketResizeFrame=requestAnimationFrame(()=>{
         marketResizeFrame=null;
-        setMarketRange(marketRangeMonths);
+        setMarketRange(marketRangeDays);
         if($('dailyAssetDetails')?.open) renderDailyAssets();
       });
     });

@@ -1,11 +1,13 @@
-(()=>{'use strict';let all=[],months=1,live=window.exposureIndexQuote?.();const panel=document.createElement('section');panel.className='market-level-view index-price-panel';panel.setAttribute('aria-labelledby','indexMarketTitle');panel.innerHTML='<h3 id="indexMarketTitle">加權指數</h3><div id="indexPriceSummary" class="market-stat-row">等待已收盤指數資料…</div><p id="indexPriceDates" class="market-chart-dates"></p><div id="indexPriceSvg" class="market-chart"></div><div id="indexPriceHigh" class="market-high-row"></div>';
+(()=>{'use strict';let all=[],days=60,live=window.exposureIndexQuote?.();const panel=document.createElement('section');panel.className='market-level-view index-price-panel';panel.setAttribute('aria-labelledby','indexMarketTitle');panel.innerHTML='<h3 id="indexMarketTitle">加權指數</h3><div id="indexPriceSummary" class="market-stat-row">等待已收盤指數資料…</div><p id="indexPriceDates" class="market-chart-dates"></p><div id="indexPriceSvg" class="market-chart"></div><div id="indexPriceHigh" class="market-high-row"></div>';
 document.getElementById('marketLevelCharts').append(panel);
+const sharedInspector=window.exposureMarketInspector ||= MarketLevelChart.createInspector({cursor:document.getElementById('marketCursor'),reading:document.getElementById('marketInspect')});
+const inspector=sharedInspector.addChart({chart:document.getElementById('indexPriceSvg'),label:'加權指數',unit:'點'});
 const fmt=n=>Number(n).toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const latestQuote = last => live?.price > 0 && (!last || !live.date || live.date >= last.date) ? live : null;
 let vixQuote = window.exposureVixQuote?.();
 let vixClose = null;
-function dateWindow(){return window.exposureMarketWindow?.()||MarketLevelChart.dateWindow(months,all.map(row=>row.date),live?.date);}
+function dateWindow(){return window.exposureMarketWindow?.()||MarketLevelChart.dateWindow(days,all.map(row=>row.date),live?.date);}
 function renderSummary(){
  const last=all.at(-1),domain=dateWindow(),annual=domain?all.filter(row=>row.date>=MarketLevelChart.startDate(domain.to,12)&&row.date<=domain.to):all;
  const highRow=annual.reduce((best,row)=>!best||row.close>best.close?row:best,null);
@@ -23,22 +25,22 @@ function renderSummary(){
 function render(){
  const domain=dateWindow();
  document.getElementById('indexPriceDates').textContent=domain?`${domain.from} — ${domain.to}`:'';
- if(all.length<2){
+ if(!all.length){
    renderSummary();
-   document.getElementById('indexPriceSvg').textContent='';
+   inspector.render({rows:[],high:0});
    document.getElementById('indexKdContext').textContent='';
    return;
  }
- const last=all.at(-1),previous=all.at(-2),high=Math.max(...all.filter(row=>row.date>=MarketLevelChart.startDate(domain.to,12)&&row.date<=domain.to).map(r=>r.close));
+ const last=all.at(-1),previous=all.at(-2)||last,high=Math.max(...all.filter(row=>row.date>=MarketLevelChart.startDate(domain.to,12)&&row.date<=domain.to).map(r=>r.close));
  const quote=latestQuote(last);
  const plot=MarketLevelChart.series(all,quote);
  const rows=plot.filter(r=>r.date>=domain.from&&r.date<=domain.to);
 renderSummary();
-document.getElementById('indexPriceSvg').innerHTML=MarketLevelChart.render({rows,high,months,label:'加權指數',unit:'點',width:document.getElementById('indexPriceSvg').clientWidth,...domain,calendar:[...(domain.calendar||[]),...all.map(row=>row.date)]})||'<p class="empty-cell">此區間尚無已儲存的收盤走勢。</p>';
+inspector.render({rows,high,days,label:'加權指數',unit:'點',width:document.getElementById('indexPriceSvg').clientWidth,...domain,calendar:[...(domain.calendar||[]),...all.map(row=>row.date)]});
 const low=last.k<20&&last.d<20,golden=previous.k<=previous.d&&last.k>last.d&&Math.min(previous.k,previous.d)<20,recover=last.k>last.d&&last.k>previous.k&&last.rsi>previous.rsi&&last.histogram>previous.histogram;
 document.getElementById('indexKdContext').textContent=golden?'KD 低檔黃金交叉：可列回補觀察，但單日交叉仍可能失敗，請等 RSI 與 MACD 改善及多日確認。':low?'KD 低檔：可能超賣，也可能弱勢鈍化；低數值本身不是提高 Beta 的充分條件。':recover?'短線修復觀察：K 在 D 上方且上升、RSI 回升、MACD 柱改善；依原規則確認後逐步恢復至基準 Beta 1.30，不因單日訊號追高。':'KD 與趨勢需一起判讀；目前尚未同時符合 K 上升且高於 D、RSI 回升、MACD 柱改善的短線修復條件。';
 }
-window.addEventListener('exposure-market-range',e=>{if([1,3,6,12].includes(e.detail)){months=e.detail;render();}});
+window.addEventListener('exposure-market-range',e=>{if([60,120,252].includes(e.detail)){days=e.detail;render();}});
 window.addEventListener('exposure-market-window',render);
 window.addEventListener('exposure-index-data',e=>{all=e.detail;render();});
 window.addEventListener('exposure-index-quote',e=>{live=e.detail;render();});

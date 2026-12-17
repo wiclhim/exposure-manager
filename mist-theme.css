@@ -1,18 +1,18 @@
 /* Existing application behavior lives in the legacy layer; this layer owns the
    warm paper ledger × mist white, wine red and warm gold visual system. */
-@import url('/install.css?v=99d9032661b7a4fdb849') layer(legacy);
-@import url('/styles.css?v=99d9032661b7a4fdb849') layer(legacy);
-@import url('/settings.css?v=99d9032661b7a4fdb849') layer(legacy);
-@import url('/rebalance.css?v=99d9032661b7a4fdb849') layer(legacy);
-@import url('/beta-card.css?v=99d9032661b7a4fdb849') layer(legacy);
-@import url('/rebalance-display.css?v=99d9032661b7a4fdb849') layer(legacy);
-@import url('/rebalance-display-final.css?v=99d9032661b7a4fdb849') layer(legacy);
-@import url('/page-colors.css?v=99d9032661b7a4fdb849') layer(legacy);
-@import url('/index-signals.css?v=99d9032661b7a4fdb849') layer(legacy);
-@import url('/overheat.css?v=99d9032661b7a4fdb849') layer(legacy);
-@import url('/margin.css?v=99d9032661b7a4fdb849');
-@import url('/mobile-layout.css?v=99d9032661b7a4fdb849') layer(legacy);
-@import url('/cnn-sentiment.css?v=99d9032661b7a4fdb849');
+@import url('/install.css?v=211bb02851c28b78d022') layer(legacy);
+@import url('/styles.css?v=211bb02851c28b78d022') layer(legacy);
+@import url('/settings.css?v=211bb02851c28b78d022') layer(legacy);
+@import url('/rebalance.css?v=211bb02851c28b78d022') layer(legacy);
+@import url('/beta-card.css?v=211bb02851c28b78d022') layer(legacy);
+@import url('/rebalance-display.css?v=211bb02851c28b78d022') layer(legacy);
+@import url('/rebalance-display-final.css?v=211bb02851c28b78d022') layer(legacy);
+@import url('/page-colors.css?v=211bb02851c28b78d022') layer(legacy);
+@import url('/index-signals.css?v=211bb02851c28b78d022') layer(legacy);
+@import url('/overheat.css?v=211bb02851c28b78d022') layer(legacy);
+@import url('/margin.css?v=211bb02851c28b78d022');
+@import url('/mobile-layout.css?v=211bb02851c28b78d022') layer(legacy);
+@import url('/cnn-sentiment.css?v=211bb02851c28b78d022');
 
 :root {
   --paper:#F5F4F0; --white:#FDFCFA; --sidebar-bg:#F8F7F4; --surface-soft:#F0EEE8; --surface-warm:#FAF6ED;
@@ -263,6 +263,15 @@ td { color:var(--ink); font:400 13px var(--font-ui); padding:15px 12px; border-c
 .combined-market-panel .market-chart svg { font:400 11px var(--font-ui); fill:var(--muted); min-height:0; max-height:none; }
 .combined-market-panel .market-high-row { margin-top:7px; font-size:11px; line-height:1.7; }
 .combined-market-panel .market-high-row strong { font:600 11px var(--font-ui); }
+.market-inspector { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:4px 12px; padding:8px 12px; margin-top:10px; border-radius:8px; background:var(--surface-soft); }
+.market-inspector>label { font-size:12px; color:var(--muted); }
+.market-inspector input[type=range] { accent-color:var(--accent); width:100%; min-width:0; height:32px; margin:0; padding:0; cursor:ew-resize; box-shadow:none; }
+.market-inspector input:disabled { opacity:.4; cursor:default; }
+.market-inspector>output { grid-column:1/-1; font:400 12px/1.75 var(--font-ui); color:var(--ink); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.market-date-guide { stroke:var(--gold-rule); stroke-dasharray:3 4; pointer-events:none; }
+.market-selected-point { fill:var(--accent); stroke:var(--white); stroke-width:1.5; pointer-events:none; }
+.market-chart [data-market-date] { cursor:crosshair; }
+.index-price-panel .margin-vix { margin-top:10px; }
 .combined-market-panel .market-chart-legend { justify-content:flex-start; border-top:1px solid var(--line); padding-top:12px; margin:17px 0 11px; gap:7px 16px; }
 .combined-market-panel .market-chart-legend>span { display:inline-flex; align-items:center; gap:5px; }
 .market-band-swatch { display:inline-block; width:10px; height:10px; border-radius:2px; flex:none; }

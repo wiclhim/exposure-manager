@@ -25,18 +25,24 @@
     if(validDate(date)&&Number.isFinite(Number(quote.price))&&Number(quote.price)>0&&(!last||date>=last))byDate.set(date,{date,close:Number(quote.price),isQuote:true});
     return [...byDate.values()].sort((a,b)=>a.date.localeCompare(b.date));
   }
-  function dateWindow(months,...dates){
-    const to=dates.flat().filter(validDate).sort().at(-1);
-    return to?{from:startDate(to,months),to}:null;
+  function dateWindow(days,...dates){
+    const calendar=[...new Set(dates.flat().filter(validDate))].sort(),to=calendar.at(-1);
+    if(!to||![60,120,252].includes(days))return null;
+    const annualStart=startDate(to,12),visible=calendar.filter(date=>date>=annualStart).slice(-days);
+    return {from:visible[0],to};
   }
-  function render({rows,high,months,label,unit,width,from,to,calendar=[]}){
-    const data=series(rows).filter(row=>(!validDate(from)||row.date>=from)&&(!validDate(to)||row.date<=to));
-    if(!data.length||!Number.isFinite(high)||high<=0)return '';
-    from=validDate(from)?from:data[0].date;to=validDate(to)?to:data.at(-1).date;
+  function geometry(data,high,width,from,to){
     const w=Math.max(220,Math.round(Number(width)||600)),height=218,left=36,right=w-68,top=12,bottom=185;
     const ratios=data.map(row=>row.close/high),floor=Math.min(.7,...ratios)-.015,ceiling=Math.max(1,...ratios)+.025;
     const beginning=Date.parse(from+'T00:00:00Z'),duration=Math.max(86400000,Date.parse(to+'T00:00:00Z')-beginning);
     const x=date=>left+(Date.parse(date+'T00:00:00Z')-beginning)/duration*(right-left),y=value=>top+(ceiling-value)/(ceiling-floor)*(bottom-top);
+    return {w,height,left,right,top,bottom,floor,beginning,x,y};
+  }
+  function render({rows,high,days=60,label,unit,width,from,to,calendar=[]}){
+    const data=series(rows).filter(row=>(!validDate(from)||row.date>=from)&&(!validDate(to)||row.date<=to));
+    if(!data.length||!Number.isFinite(high)||high<=0)return '';
+    from=validDate(from)?from:data[0].date;to=validDate(to)?to:data.at(-1).date;
+    const {w,height,left,right,top,bottom,floor,beginning,x,y}=geometry(data,high,width,from,to);
     let svg=[[1,.9,'#E4EFE9'],[.9,.8,'#F5ECD7'],[.8,floor,'#F4E2E4']].map(([upper,lower,color])=>`<rect x="0" y="${y(upper)}" width="${w}" height="${y(lower)-y(upper)}" fill="${color}"/>`).join('');
     [1,.9,.8].forEach(ratio=>{svg+=`<line x1="${left}" x2="${right}" y1="${y(ratio)}" y2="${y(ratio)}" stroke="#A8A49B" stroke-dasharray="4 4"/><text x="5" y="${y(ratio)+14}">${Math.round((ratio-1)*100)}%</text><text x="${w-5}" y="${y(ratio)+14}" text-anchor="end">${fmt(high*ratio)}</text>`;});
     const tradingDates=[...new Set([...calendar.filter(validDate),...data.map(row=>row.date)])].sort();
@@ -47,7 +53,52 @@
     const last=data.at(-1);svg+=`<circle cx="${x(last.date)}" cy="${y(last.close/high)}" r="4" fill="#2B6E5B" stroke="#FDFCFA" stroke-width="1.5" pointer-events="none"/>`;
     const middle=new Date(beginning+(Date.parse(to+'T00:00:00Z')-beginning)/2).toISOString().slice(0,10);
     [...new Set(w<310?[from,to]:[from,middle,to])].forEach(date=>{svg+=`<text x="${x(date)}" y="209" text-anchor="${date===from?'start':date===to?'end':'middle'}">${esc(date.slice(5).replace('-','/'))}</text>`;});
-    return `<svg viewBox="0 0 ${w} ${height}" role="img" data-from="${from}" data-to="${to}" aria-label="${esc(label)} 最近 ${months} 個月走勢與回檔區間"><title>${esc(label)} ${from} — ${to} 走勢與回檔區間</title>${svg}</svg>`;
+    svg+=`<line data-market-guide x1="${x(last.date)}" x2="${x(last.date)}" y1="${top}" y2="${bottom}" class="market-date-guide"/><circle data-market-selected cx="${x(last.date)}" cy="${y(last.close/high)}" r="4" class="market-selected-point"/>`;
+    const dates=tradingDates.filter(date=>date>=from&&date<=to),byDate=new Map(data.map(row=>[row.date,row]));
+    dates.forEach((date,i)=>{
+      const l=i?(x(dates[i-1])+x(date))/2:left,r=i===dates.length-1?right:(x(date)+x(dates[i+1]))/2,row=byDate.get(date);
+      svg+=`<rect data-market-date="${date}" x="${l}" y="${top}" width="${r-l}" height="${bottom-top}" fill="transparent"><title>${date} · ${row?`${fmt(row.close)} ${esc(unit)}`:'未提供當日資料'}</title></rect>`;
+    });
+    return `<svg viewBox="0 0 ${w} ${height}" role="img" data-from="${from}" data-to="${to}" aria-label="${esc(label)} ${days===252?'近一年':`近${days}天`}走勢與回檔區間"><title>${esc(label)} ${from} — ${to} 走勢與回檔區間</title>${svg}</svg>`;
   }
-  return {render,startDate,series,dateWindow,validDate};
+  function createInspector({cursor,reading}){
+    const charts=[];
+    let dates=[],selectedDate=null,domain=null;
+    function inspect(index){
+      if(!dates.length||!Number.isFinite(index))return;
+      const i=Math.max(0,Math.min(dates.length-1,Math.round(index))),date=dates[i];
+      selectedDate=i===dates.length-1?null:date;
+      const values=charts.map(({chart,options,byDate,plot})=>{
+        const row=byDate.get(date),guide=chart.querySelector('[data-market-guide]'),dot=chart.querySelector('[data-market-selected]');
+        if(guide&&plot){guide.setAttribute('x1',plot.x(date));guide.setAttribute('x2',plot.x(date));}
+        if(dot){dot.setAttribute('visibility',row?'visible':'hidden');if(row&&plot){dot.setAttribute('cx',plot.x(date));dot.setAttribute('cy',plot.y(row.close/options.high));}}
+        return `${options.label} ${row?`${fmt(row.close)} ${options.unit}（距近一年高點 ${((row.close/options.high-1)*100).toFixed(2)}%）${row.isQuote?' · 永豐報價':''}`:'未提供當日資料'}`;
+      });
+      const text=`${date}｜${values.join('｜')}`;
+      cursor.value=i;reading.textContent=text;cursor.setAttribute('aria-valuetext',text);
+    }
+    function updateSelection(){
+      dates=domain?[...new Set(charts.filter(item=>item.plot).flatMap(item=>[...(item.options.calendar||[]).filter(validDate),...item.byDate.keys()]))].sort().filter(date=>date>=domain.from&&date<=domain.to):[];
+      cursor.disabled=!dates.length;cursor.max=Math.max(0,dates.length-1);
+      if(!dates.length){selectedDate=null;cursor.value=0;reading.textContent='取得資料後，可拖曳查看日期。';cursor.setAttribute('aria-valuetext',reading.textContent);return;}
+      const index=dates.indexOf(selectedDate);inspect(index<0?dates.length-1:index);
+    }
+    function selectPoint(event){const point=event.target.closest('[data-market-date]');if(point)inspect(dates.indexOf(point.dataset.marketDate));}
+    cursor.addEventListener('input',event=>inspect(Number(event.target.value)));
+    function addChart({chart,label,unit}){
+      const state={chart,options:{label,unit},byDate:new Map(),plot:null};charts.push(state);
+      chart.addEventListener('click',selectPoint);chart.addEventListener('pointermove',selectPoint);
+      return {render(next){
+        const options={...state.options,...next};state.options=options;
+        const data=series(options.rows).filter(row=>(!validDate(options.from)||row.date>=options.from)&&(!validDate(options.to)||row.date<=options.to)),svg=render(options);
+        chart.innerHTML=svg||`<p class="empty-cell">${esc(options.emptyMessage||'此區間尚無已儲存的收盤走勢。')}</p>`;
+        state.byDate=new Map(data.map(row=>[row.date,row]));
+        state.plot=svg?geometry(data,options.high,options.width,options.from||data[0].date,options.to||data.at(-1).date):null;
+        if(svg)domain={from:options.from||data[0].date,to:options.to||data.at(-1).date};
+        updateSelection();
+      }};
+    }
+    return {addChart};
+  }
+  return {render,startDate,series,dateWindow,validDate,createInspector};
 });

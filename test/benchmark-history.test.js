@@ -27,7 +27,7 @@ function apiHarness(){
 function appHarness(){
   let now=Date.parse('2026-12-07T09:29:00+08:00'),reply=bundle(fixture),fail=false;
   const requests=[],writes=[],nodes=new Map();
-  const element=id=>{if(!nodes.has(id))nodes.set(id,{style:{},dataset:{},clientWidth:360,classList:{contains:()=>false,toggle(){},add(){},remove(){}},setAttribute(){},innerHTML:'',textContent:'',hidden:false});return nodes.get(id)};
+  const element=id=>{if(!nodes.has(id))nodes.set(id,{style:{},dataset:{},clientWidth:360,classList:{contains:()=>false,toggle(){},add(){},remove(){}},setAttribute(){},addEventListener(){},querySelector:()=>null,innerHTML:'',textContent:'',hidden:false});return nodes.get(id)};
   class Clock extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}}
   const context={Date:Clock,URLSearchParams,AbortSignal,setTimeout,clearTimeout,Event:class{constructor(type){this.type=type}},CustomEvent:class{constructor(type,{detail}){this.type=type;this.detail=detail}},
     MarketQuotes:require('../market-quotes'),MarketLevelChart:require('../market-level-chart'),IndexRisk:require('../risk-engine'),MarginData:require('../margin-data'),CnnSentiment:require('../cnn-sentiment'),StockFlowData:require('../stock-flow-data'),

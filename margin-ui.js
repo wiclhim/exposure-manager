@@ -9,7 +9,7 @@
   const $=id=>document.getElementById(id),fmt=n=>n==null?'—':Number(n).toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2}),signed=n=>n==null?'—':`${n>0?'+':''}${fmt(n)}`,color=n=>n>0?'#8F343E':n<0?'#2B6E5B':'#5F5C56';
   const vix=document.createElement('details');vix.className='margin-vix';
   vix.innerHTML='<summary><span id="vixHeading" title="臺指選擇權波動率指數">VIXTWN</span><strong id="vixLatest">—</strong><span id="vixLatestDate"></span><span class="margin-vix-toggle">查看走勢</span></summary><div class="margin-vix-body"><div class="margin-toolbar"><div id="vixRanges" class="index-range" role="group" aria-label="VIXTWN 顯示區間"></div><span id="vixRangeDates" class="vix-range-dates"></span></div><div id="vixChart" class="margin-chart"></div><div class="margin-inspector"><label for="vixCursor">查看日期</label><input id="vixCursor" type="range" min="0" max="0" value="0" step="1" disabled/><output id="vixReading" for="vixCursor" aria-live="polite">正在取得期交所收盤資料…</output></div><small><a href="https://www.taifex.com.tw/indes/index.aspx" target="_blank" rel="noopener noreferrer">臺灣期貨交易所</a> · 臺指選擇權波動率指數，日收盤值（點）</small></div>';
-  panel.insertAdjacentElement('beforeend',vix);
+  document.querySelector('.index-price-panel').insertAdjacentElement('beforeend',vix);
 
   function visibleRows(rows,days=range){
     const latest=rows.at(-1);if(!latest)return [];
@@ -33,7 +33,7 @@
     cursor.disabled=!vixRows.length;cursor.max=Math.max(0,vixRows.length-1);
     $('vixLatest').textContent=last?fmt(last.close):'—';$('vixLatestDate').textContent=last?last.date.slice(5).replace('-','/')+(vixFailed?' · 更新失敗':''):(vixFailed?'暫無資料':'');
     if(!vixRows.length){selectedVixDate=null;vixGeometry=null;cursor.value=0;$('vixChart').replaceChildren();$('vixReading').textContent=vixFailed?'資料暫時無法取得，可按「更新資料」重試。':'尚無 VIXTWN 日線。';cursor.setAttribute('aria-valuetext',$('vixReading').textContent);return;}
-    const width=chartWidth(),left=56,right=width-12,height=145,values=vixRows.map(row=>row.close),low=Math.min(...values),high=Math.max(...values),pad=Math.max(1,(high-low)*.12),bottom=Math.max(0,low-pad),top=high+pad;
+    const width=Math.max(220,Math.floor($('vixChart').clientWidth||document.querySelector('.index-price-panel').clientWidth||(mobile?320:450))),left=56,right=width-12,height=145,values=vixRows.map(row=>row.close),low=Math.min(...values),high=Math.max(...values),pad=Math.max(1,(high-low)*.12),bottom=Math.max(0,low-pad),top=high+pad;
     const x=i=>left+i/Math.max(1,vixRows.length-1)*(right-left),y=value=>10+(top-value)/(top-bottom)*105;
     vixGeometry={left,right,y};
     let svg=[bottom,(top+bottom)/2,top].map(n=>`<line x1="${left}" x2="${right}" y1="${y(n)}" y2="${y(n)}" stroke="#E4E1D9"/><text x="${left-7}" y="${y(n)+4}" text-anchor="end">${fmt(n)}</text>`).join('');
